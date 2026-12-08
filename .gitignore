@@ -1,0 +1,11 @@
+# Environment variables
+.env
+
+# Node
+node_modules/
+
+# IDE / OS
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
