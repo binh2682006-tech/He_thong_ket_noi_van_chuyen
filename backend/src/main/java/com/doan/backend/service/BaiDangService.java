@@ -1,0 +1,197 @@
+package com.doan.backend.service;
+
+import com.doan.backend.dto.BaiDangRequest;
+import com.doan.backend.entity.*;
+import com.doan.backend.exception.ForbiddenException;
+import com.doan.backend.repository.*;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.*;
+
+@Service
+@RequiredArgsConstructor
+public class BaiDangService {
+    private final BaiDangRepository baiDangRepo;
+    private final AnhBaiDangRepository anhRepo;
+    private final LoaiHangRepository loaiHangRepo;
+    private final LoaiXeRepository loaiXeRepo;
+    private final TaiKhoanRepository taiKhoanRepo;
+
+    @Transactional
+    public Map<String, Object> taoBaiDang(TaiKhoan currentUser, BaiDangRequest req) {
+        if (!Integer.valueOf(1).equals(currentUser.getNhomNguoiDung().getMaNhom())) {
+            throw new ForbiddenException("Chỉ Khách hàng mới được tạo bài đăng vận chuyển!");
+        }
+        validatePostRules(req);
+
+        LoaiHang loaiHang = loaiHangRepo.findById(req.getMaLoaiHang())
+                .orElseThrow(() -> new RuntimeException("Loại hàng không tồn tại!"));
+        if (Boolean.TRUE.equals(loaiHang.getLaHangCam())) {
+            throw new RuntimeException("Không được phép đăng vận chuyển Hàng cấm (QĐ3)!");
+        }
+        LoaiXe loaiXe = loaiXeRepo.findById(req.getMaLoaiXe())
+                .orElseThrow(() -> new RuntimeException("Loại xe không tồn tại!"));
+        TaiKhoan kh = taiKhoanRepo.findById(currentUser.getMaTK()).orElseThrow();
+
+        boolean giaoNhanh = Boolean.TRUE.equals(req.getGiaoNhanh());
+        BigDecimal phiThem = (giaoNhanh && req.getPhiDichVuThem() != null)
+                ? req.getPhiDichVuThem()
+                : BigDecimal.ZERO;
+
+        BaiDang bd = BaiDang.builder()
+                .khachHang(kh)
+                .loaiHang(loaiHang)
+                .loaiXe(loaiXe)
+                .tieuDe(req.getTieuDe().trim())
+                .diemLay(req.getDiemLay().trim())
+                .diemGiao(req.getDiemGiao().trim())
+                .toaDoLay(req.getToaDoLay())
+                .toaDoGiao(req.getToaDoGiao())
+                .khoiLuongKg(req.getKhoiLuongKg())
+                .kichThuoc(req.getKichThuoc())
+                .thoiGianLay(req.getThoiGianLay())
+                .giaMongMuon(req.getGiaMongMuon())
+                .giaoNhanh(giaoNhanh)
+                .phiDichVuThem(phiThem)
+                .nguoiNhan(req.getNguoiNhan().trim())
+                .sdtNguoiNhan(req.getSdtNguoiNhan().trim())
+                .ghiChu(req.getGhiChu())
+                .trangThai("Chờ duyệt")
+                .ngayDang(LocalDateTime.now())
+                .build();
+
+        BaiDang saved = baiDangRepo.save(bd);
+        saveImages(saved, req.getDanhSachAnh());
+        return toBaiDangDto(saved);
+    }
+
+    public List<Map<String, Object>> getBaiDangCuaToi(Integer maKH) {
+        List<BaiDang> list = baiDangRepo.findByKhachHang_MaTKOrderByNgayDangDesc(maKH);
+        List<Map<String, Object>> res = new ArrayList<>();
+        for (BaiDang bd : list) {
+            res.add(toBaiDangDto(bd));
+        }
+        return res;
+    }
+
+    public Map<String, Object> getChiTiet(Integer maBD) {
+        BaiDang bd = baiDangRepo.findById(maBD)
+                .orElseThrow(() -> new NoSuchElementException("Không tìm thấy bài đăng #" + maBD));
+        return toBaiDangDto(bd);
+    }
+
+    @Transactional
+    public Map<String, Object> capNhatBaiDang(Integer maBD, TaiKhoan currentUser, BaiDangRequest req) {
+        BaiDang bd = baiDangRepo.findById(maBD)
+                .orElseThrow(() -> new NoSuchElementException("Không tìm thấy bài đăng #" + maBD));
+        if (!bd.getKhachHang().getMaTK().equals(currentUser.getMaTK())) {
+            throw new ForbiddenException("Bạn không có quyền sửa bài đăng của người khác!");
+        }
+        if (!"Chờ duyệt".equals(bd.getTrangThai()) && !"Đã duyệt".equals(bd.getTrangThai())) {
+            throw new RuntimeException("Chỉ được sửa bài đăng khi đang ở trạng thái Chờ duyệt hoặc Đã duyệt!");
+        }
+        validatePostRules(req);
+
+        LoaiHang loaiHang = loaiHangRepo.findById(req.getMaLoaiHang())
+                .orElseThrow(() -> new RuntimeException("Loại hàng không tồn tại!"));
+        if (Boolean.TRUE.equals(loaiHang.getLaHangCam())) {
+            throw new RuntimeException("Không được phép đăng vận chuyển Hàng cấm (QĐ3)!");
+        }
+        LoaiXe loaiXe = loaiXeRepo.findById(req.getMaLoaiXe())
+                .orElseThrow(() -> new RuntimeException("Loại xe không tồn tại!"));
+
+        bd.setLoaiHang(loaiHang);
+        bd.setLoaiXe(loaiXe);
+        bd.setTieuDe(req.getTieuDe().trim());
+        bd.setDiemLay(req.getDiemLay().trim());
+        bd.setDiemGiao(req.getDiemGiao().trim());
+        bd.setToaDoLay(req.getToaDoLay());
+        bd.setToaDoGiao(req.getToaDoGiao());
+        bd.setKhoiLuongKg(req.getKhoiLuongKg());
+        bd.setKichThuoc(req.getKichThuoc());
+        bd.setThoiGianLay(req.getThoiGianLay());
+        bd.setGiaMongMuon(req.getGiaMongMuon());
+        boolean giaoNhanh = Boolean.TRUE.equals(req.getGiaoNhanh());
+        bd.setGiaoNhanh(giaoNhanh);
+        bd.setPhiDichVuThem(giaoNhanh && req.getPhiDichVuThem() != null ? req.getPhiDichVuThem() : BigDecimal.ZERO);
+        bd.setNguoiNhan(req.getNguoiNhan().trim());
+        bd.setSdtNguoiNhan(req.getSdtNguoiNhan().trim());
+        bd.setGhiChu(req.getGhiChu());
+        bd.setTrangThai("Chờ duyệt");
+
+        BaiDang saved = baiDangRepo.save(bd);
+        if (req.getDanhSachAnh() != null) {
+            anhRepo.deleteByBaiDang_MaBD(maBD);
+            saveImages(saved, req.getDanhSachAnh());
+        }
+        return toBaiDangDto(saved);
+    }
+
+    @Transactional
+    public Map<String, Object> huyBaiDang(Integer maBD, TaiKhoan currentUser) {
+        BaiDang bd = baiDangRepo.findById(maBD)
+                .orElseThrow(() -> new NoSuchElementException("Không tìm thấy bài đăng #" + maBD));
+        if (!bd.getKhachHang().getMaTK().equals(currentUser.getMaTK())) {
+            throw new ForbiddenException("Bạn không có quyền hủy bài đăng của người khác!");
+        }
+        if (!"Chờ duyệt".equals(bd.getTrangThai()) && !"Đã duyệt".equals(bd.getTrangThai())) {
+            throw new RuntimeException("Không thể hủy bài đăng ở trạng thái: " + bd.getTrangThai());
+        }
+        bd.setTrangThai("Đã hủy");
+        return toBaiDangDto(baiDangRepo.save(bd));
+    }
+
+    private void validatePostRules(BaiDangRequest req) {
+        if (req.getDiemLay().trim().equalsIgnoreCase(req.getDiemGiao().trim())) {
+            throw new RuntimeException("Điểm lấy hàng và điểm giao hàng không được trùng nhau (QĐ3)!");
+        }
+        if (!req.getThoiGianLay().isAfter(LocalDateTime.now())) {
+            throw new RuntimeException("Thời gian lấy hàng phải lớn hơn hiện tại!");
+        }
+    }
+
+    private void saveImages(BaiDang bd, List<String> urls) {
+        if (urls == null) return;
+        for (String url : urls) {
+            if (url != null && !url.isBlank()) {
+                anhRepo.save(AnhBaiDang.builder().baiDang(bd).duongDan(url.trim()).build());
+            }
+        }
+    }
+
+    public Map<String, Object> toBaiDangDto(BaiDang bd) {
+        List<String> anhList = anhRepo.findByBaiDang_MaBD(bd.getMaBD())
+                .stream().map(AnhBaiDang::getDuongDan).toList();
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("maBD", bd.getMaBD());
+        m.put("maKH", bd.getKhachHang().getMaTK());
+        m.put("tenKH", bd.getKhachHang().getHoTen());
+        m.put("maLoaiHang", bd.getLoaiHang().getMaLoaiHang());
+        m.put("tenLoaiHang", bd.getLoaiHang().getTenLoaiHang());
+        m.put("maLoaiXe", bd.getLoaiXe().getMaLoaiXe());
+        m.put("tenLoaiXe", bd.getLoaiXe().getTenLoaiXe());
+        m.put("tieuDe", bd.getTieuDe());
+        m.put("diemLay", bd.getDiemLay());
+        m.put("diemGiao", bd.getDiemGiao());
+        m.put("toaDoLay", bd.getToaDoLay());
+        m.put("toaDoGiao", bd.getToaDoGiao());
+        m.put("khoiLuongKg", bd.getKhoiLuongKg());
+        m.put("kichThuoc", bd.getKichThuoc());
+        m.put("thoiGianLay", bd.getThoiGianLay());
+        m.put("giaMongMuon", bd.getGiaMongMuon());
+        m.put("giaoNhanh", bd.getGiaoNhanh());
+        m.put("phiDichVuThem", bd.getPhiDichVuThem());
+        m.put("nguoiNhan", bd.getNguoiNhan());
+        m.put("sdtNguoiNhan", bd.getSdtNguoiNhan());
+        m.put("ghiChu", bd.getGhiChu());
+        m.put("trangThai", bd.getTrangThai());
+        m.put("lyDoTuChoi", bd.getLyDoTuChoi());
+        m.put("ngayDang", bd.getNgayDang());
+        m.put("danhSachAnh", anhList);
+        return m;
+    }
+}

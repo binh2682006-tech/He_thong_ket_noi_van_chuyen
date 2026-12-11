@@ -20,6 +20,9 @@ public class RegisterRequest {
     private String email;
 
     @NotBlank(message = "Mật khẩu không được để trống")
-    @Size(min = 8, message = "Mật khẩu tối thiểu 8 ký tự")
+    @Pattern(
+            regexp = "^(?=.*[A-Za-z])(?=.*\\d).{8,}$",
+            message = "Mật khẩu tối thiểu 8 ký tự, phải bao gồm cả chữ cái và chữ số"
+    )
     private String matKhau;
 }
