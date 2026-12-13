@@ -20,6 +20,8 @@ public class BaiDangService {
     private final LoaiHangRepository loaiHangRepo;
     private final LoaiXeRepository loaiXeRepo;
     private final TaiKhoanRepository taiKhoanRepo;
+    private final ChuyenRepository chuyenRepo;
+    private final BaoGiaRepository baoGiaRepo;
 
     @Transactional
     public Map<String, Object> taoBaiDang(TaiKhoan currentUser, BaiDangRequest req) {
@@ -41,6 +43,9 @@ public class BaiDangService {
         BigDecimal phiThem = (giaoNhanh && req.getPhiDichVuThem() != null)
                 ? req.getPhiDichVuThem()
                 : BigDecimal.ZERO;
+        PricingHelper.kiemTraKhoiLuong(loaiXe, req.getKhoiLuongKg());
+        PricingHelper.kiemTraGia(loaiXe, req.getToaDoLay(), req.getToaDoGiao(),
+                req.getKhoiLuongKg(), giaoNhanh, phiThem, req.getGiaMongMuon());
 
         BaiDang bd = BaiDang.builder()
                 .khachHang(kh)
@@ -104,6 +109,14 @@ public class BaiDangService {
         LoaiXe loaiXe = loaiXeRepo.findById(req.getMaLoaiXe())
                 .orElseThrow(() -> new RuntimeException("Loại xe không tồn tại!"));
 
+        boolean giaoNhanh = Boolean.TRUE.equals(req.getGiaoNhanh());
+        BigDecimal phiThemCapNhat = (giaoNhanh && req.getPhiDichVuThem() != null)
+                ? req.getPhiDichVuThem()
+                : BigDecimal.ZERO;
+        PricingHelper.kiemTraKhoiLuong(loaiXe, req.getKhoiLuongKg());
+        PricingHelper.kiemTraGia(loaiXe, req.getToaDoLay(), req.getToaDoGiao(),
+                req.getKhoiLuongKg(), giaoNhanh, phiThemCapNhat, req.getGiaMongMuon());
+
         bd.setLoaiHang(loaiHang);
         bd.setLoaiXe(loaiXe);
         bd.setTieuDe(req.getTieuDe().trim());
@@ -115,9 +128,8 @@ public class BaiDangService {
         bd.setKichThuoc(req.getKichThuoc());
         bd.setThoiGianLay(req.getThoiGianLay());
         bd.setGiaMongMuon(req.getGiaMongMuon());
-        boolean giaoNhanh = Boolean.TRUE.equals(req.getGiaoNhanh());
         bd.setGiaoNhanh(giaoNhanh);
-        bd.setPhiDichVuThem(giaoNhanh && req.getPhiDichVuThem() != null ? req.getPhiDichVuThem() : BigDecimal.ZERO);
+        bd.setPhiDichVuThem(phiThemCapNhat);
         bd.setNguoiNhan(req.getNguoiNhan().trim());
         bd.setSdtNguoiNhan(req.getSdtNguoiNhan().trim());
         bd.setGhiChu(req.getGhiChu());
@@ -189,6 +201,10 @@ public class BaiDangService {
         m.put("sdtNguoiNhan", bd.getSdtNguoiNhan());
         m.put("ghiChu", bd.getGhiChu());
         m.put("trangThai", bd.getTrangThai());
+        m.put("maChuyen", chuyenRepo.findFirstByBaoGia_BaiDang_MaBDOrderByMaChuyenDesc(bd.getMaBD())
+                .map(Chuyen::getMaChuyen).orElse(null));
+        m.put("soBaoGia", baoGiaRepo.countByBaiDang_MaBDAndTrangThai(bd.getMaBD(), "Còn hiệu lực"));
+        m.put("tongBaoGia", baoGiaRepo.countByBaiDang_MaBD(bd.getMaBD()));
         m.put("lyDoTuChoi", bd.getLyDoTuChoi());
         m.put("ngayDang", bd.getNgayDang());
         m.put("danhSachAnh", anhList);

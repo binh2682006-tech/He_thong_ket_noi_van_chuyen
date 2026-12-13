@@ -44,6 +44,8 @@ public class BaiDangRequest {
     private BigDecimal phiDichVuThem = BigDecimal.ZERO;
 
     @NotBlank(message = "Vui lòng nhập tên người nhận")
+    @Size(min = 2, max = 100, message = "Tên người nhận phải có từ 2 đến 100 ký tự")
+    @Pattern(regexp = "^[\\p{L}]+(?:\\s[\\p{L}]+)*$", message = "Tên người nhận chỉ gồm chữ cái và khoảng trắng")
     private String nguoiNhan;
 
     @NotBlank(message = "Vui lòng nhập SĐT người nhận")
@@ -52,4 +54,9 @@ public class BaiDangRequest {
 
     private String ghiChu;
     private List<String> danhSachAnh;
+
+    // Gộp khoảng trắng liên tiếp và cắt đầu/cuối trước khi validate.
+    public void setNguoiNhan(String nguoiNhan) {
+        this.nguoiNhan = nguoiNhan == null ? null : nguoiNhan.trim().replaceAll("\\s+", " ");
+    }
 }

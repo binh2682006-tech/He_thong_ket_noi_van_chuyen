@@ -8,7 +8,6 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api/danh-muc")
 @RequiredArgsConstructor
-@CrossOrigin(origins = "*")
 public class DanhMucController {
 
     private final HangGplxRepository hangGplxRepo;

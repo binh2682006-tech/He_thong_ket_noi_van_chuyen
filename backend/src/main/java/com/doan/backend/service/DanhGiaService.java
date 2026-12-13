@@ -68,6 +68,8 @@ public class DanhGiaService {
         res.put("diemTrungBinh", avg != null ? Math.round(avg * 10.0) / 10.0 : 0.0);
         res.put("soLuotDanhGia", list.size());
         res.put("danhSach", list);
+        res.put("daGui", danhGiaRepo.findByNguoiDanhGia_MaTKOrderByThoiGianDesc(maTK)
+                .stream().map(this::toDto).toList());
         return res;
     }
 

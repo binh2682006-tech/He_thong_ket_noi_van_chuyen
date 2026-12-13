@@ -11,6 +11,7 @@ import java.util.List;
 public interface DanhGiaRepository extends JpaRepository<DanhGia, Integer> {
     boolean existsByChuyen_MaChuyenAndNguoiDanhGia_MaTK(Integer maChuyen, Integer maTK);
     List<DanhGia> findByNguoiDuocDG_MaTKOrderByThoiGianDesc(Integer maTK);
+    List<DanhGia> findByNguoiDanhGia_MaTKOrderByThoiGianDesc(Integer maTK);
 
     @Query("SELECT COALESCE(AVG(d.soSao), 0) FROM DanhGia d WHERE d.nguoiDuocDG.maTK = :maTK")
     Double findAvgRatingByUser(@Param("maTK") Integer maTK);

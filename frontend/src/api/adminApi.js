@@ -14,6 +14,7 @@ export const adminApi = {
   getParams: () => axiosClient.get('/admin/tham-so'),
   updateParam: (data) => axiosClient.put('/admin/tham-so', data),
   getReport: (params) => axiosClient.get('/admin/bao-cao', { params }),
-  exportReport: (type) => axiosClient.get('/admin/bao-cao/export', { params: { type }, responseType: 'blob' }),
+  exportReport: (type, range = {}) =>
+    axiosClient.get('/admin/bao-cao/export', { params: { type, ...range }, responseType: 'blob' }),
   getReconciliation: () => axiosClient.get('/admin/doi-soat'),
 };

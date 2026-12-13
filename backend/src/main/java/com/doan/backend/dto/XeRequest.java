@@ -9,6 +9,8 @@ import java.time.LocalDate;
 @Data
 public class XeRequest {
     @NotBlank(message = "Biển số xe không được để trống")
+    @Pattern(regexp = "^[0-9]{2}[A-Za-z0-9]{1,3}[- .]?[0-9]{3,5}(\\.[0-9]{2})?$",
+            message = "Biển số xe không đúng định dạng (ví dụ: 59X1-99999, 51F-123.45)")
     private String bienSo;
 
     @NotNull(message = "Vui lòng chọn loại xe")
@@ -20,6 +22,7 @@ public class XeRequest {
 
     private String kichThuoc;
 
+    @Future(message = "Đăng kiểm xe phải còn hạn sử dụng")
     private LocalDate hanDangKiem;
 
     @NotNull(message = "Vui lòng nhập hạn bảo hiểm")

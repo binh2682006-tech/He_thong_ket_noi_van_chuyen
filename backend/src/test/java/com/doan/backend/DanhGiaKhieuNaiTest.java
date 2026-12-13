@@ -130,6 +130,18 @@ class DanhGiaKhieuNaiTest {
                             .content("{\"maChuyen\":" + chuyen.getMaChuyen() + ",\"soSao\":4,\"nhanXet\":\"Xử lý ổn\"}"))
                     .andExpect(status().isOk());
 
+            // Cờ đánh giá phải hiện đúng cho người dùng hiện tại (Phần 5)
+            mockMvc.perform(get("/api/chuyen/" + chuyen.getMaChuyen())
+                            .header("Authorization", "Bearer " + khachToken))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.daDanhGia").value(true));
+
+            // Lịch sử đánh giá đã gửi phải có bản ghi
+            mockMvc.perform(get("/api/danh-gia/user/" + khach.getMaTK())
+                            .header("Authorization", "Bearer " + khachToken))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.daGui").isNotEmpty());
+
             mockMvc.perform(post("/api/danh-gia")
                             .header("Authorization", "Bearer " + khachToken)
                             .contentType(MediaType.APPLICATION_JSON)

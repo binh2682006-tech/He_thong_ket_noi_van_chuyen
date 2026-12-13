@@ -17,6 +17,7 @@ import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -81,6 +82,68 @@ class HuyChuyenServiceTest {
                 .chuyen(c).maGDCong("CANCEL-GD-" + UUID.randomUUID().toString().substring(0, 8))
                 .soTien(amount).phuongThuc("VNPay").trangThai("Đang giữ trung gian").build());
         return c;
+    }
+
+    @Test
+    void cancelSyncsBaiDangAndBlocksFurtherActions() throws Exception {
+        String khachToken = login("khach@demo.com", "Demo1234");
+        String driverToken = login("taixe@demo.com", "Demo1234");
+        TaiKhoan khach = taiKhoanRepo.findBySdtOrEmail("khach@demo.com", "khach@demo.com").orElseThrow();
+        TaiKhoan driverTk = taiKhoanRepo.findBySdtOrEmail("taixe@demo.com", "taixe@demo.com").orElseThrow();
+        TaiXe tx = taiXeRepo.findById(driverTk.getMaTK()).orElseThrow();
+        Xe xe = xeRepo.findById("59X1-12345").orElseThrow();
+
+        Chuyen c = createTrip(khach, tx, xe, 1, new BigDecimal("200000"));
+        Integer maBD = c.getBaoGia().getBaiDang().getMaBD();
+        Integer maChuyen = c.getMaChuyen();
+
+        try {
+            mockMvc.perform(post("/api/chuyen/" + maChuyen + "/huy")
+                            .header("Authorization", "Bearer " + khachToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"lyDo\":\"Khách đổi ý\"}"))
+                    .andExpect(status().isOk());
+
+            assertEquals("Đã hủy", baiDangRepo.findById(maBD).orElseThrow().getTrangThai());
+
+            mockMvc.perform(get("/api/chuyen/" + maChuyen)
+                            .header("Authorization", "Bearer " + khachToken))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.daHuy").value(true))
+                    .andExpect(jsonPath("$.lyDoHuy").value("Khách đổi ý"))
+                    .andExpect(jsonPath("$.tenNguoiHuy").isNotEmpty())
+                    .andExpect(jsonPath("$.thoiGianHuy").isNotEmpty());
+
+            mockMvc.perform(patch("/api/chuyen/" + maChuyen + "/buoc-tiep-theo")
+                            .header("Authorization", "Bearer " + driverToken))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.message", containsString("đã bị hủy")));
+
+            mockMvc.perform(post("/api/chuyen/" + maChuyen + "/vi-tri")
+                            .header("Authorization", "Bearer " + driverToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"viDo\":10.76,\"kinhDo\":106.70}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.message", containsString("đã bị hủy")));
+
+            mockMvc.perform(post("/api/thanh-toan/escrow")
+                            .header("Authorization", "Bearer " + khachToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"maChuyen\":" + maChuyen + ",\"phuongThuc\":\"VNPay\"}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.message", containsString("đã bị hủy")));
+
+            mockMvc.perform(post("/api/chuyen/" + maChuyen + "/xac-nhan-nhan")
+                            .header("Authorization", "Bearer " + khachToken))
+                    .andExpect(status().isBadRequest());
+        } finally {
+            huyChuyenRepo.findById(maChuyen).ifPresent(huyChuyenRepo::delete);
+            gdViRepo.deleteByChuyen_MaChuyen(maChuyen);
+            giaoDichRepo.deleteByChuyen_MaChuyen(maChuyen);
+            chuyenRepo.deleteById(maChuyen);
+            baoGiaRepo.deleteByBaiDang_MaBD(maBD);
+            baiDangRepo.deleteById(maBD);
+        }
     }
 
     @Test

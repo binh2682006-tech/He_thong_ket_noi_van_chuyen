@@ -73,6 +73,15 @@ class BaoGiaServiceTest {
                                     """.formatted(bd.getMaBD(), tgLay, tgGiao)))
                     .andExpect(status().isBadRequest());
 
+            // Giá báo vượt khung hợp lệ -> 400
+            mockMvc.perform(post("/api/bao-gia")
+                            .header("Authorization", "Bearer " + driverToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"maBD":%d,"bienSo":"51C-67890","giaBao":900000,"tgLayDuKien":"%s","tgGiaoDuKien":"%s"}
+                                    """.formatted(bd.getMaBD(), tgLay, tgGiao)))
+                    .andExpect(status().isBadRequest());
+
             // Valid quote using 1500kg truck -> 200
             MvcResult qRes = mockMvc.perform(post("/api/bao-gia")
                             .header("Authorization", "Bearer " + driverToken)

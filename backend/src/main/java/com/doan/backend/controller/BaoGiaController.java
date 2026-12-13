@@ -40,6 +40,12 @@ public class BaoGiaController {
         return ResponseEntity.ok(baoGiaService.rutLaiBaoGia(id, user));
     }
 
+    @GetMapping("/bao-gia/cua-toi")
+    public ResponseEntity<List<Map<String, Object>>> myQuotes(HttpServletRequest request) {
+        TaiKhoan user = (TaiKhoan) request.getAttribute("currentUser");
+        return ResponseEntity.ok(baoGiaService.getBaoGiaCuaToi(user));
+    }
+
     @GetMapping("/bai-dang/{maBD}/bao-gia")
     public ResponseEntity<List<Map<String, Object>>> listByPost(@PathVariable Integer maBD) {
         return ResponseEntity.ok(baoGiaService.getBaoGiaTheoBaiDang(maBD));

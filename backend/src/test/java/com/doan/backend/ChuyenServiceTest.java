@@ -139,6 +139,7 @@ class ChuyenServiceTest {
                     .andExpect(jsonPath("$.thuTu").value(5));
 
             assertEquals(5, lichSuRepo.findByChuyen_MaChuyenOrderByThoiGianAsc(chuyen.getMaChuyen()).size());
+            assertEquals("Hoàn thành", baiDangRepo.findById(bd.getMaBD()).orElseThrow().getTrangThai());
         } finally {
             gdViRepo.deleteByChuyen_MaChuyen(chuyen.getMaChuyen());
             anhGiaoRepo.deleteByChuyen_MaChuyen(chuyen.getMaChuyen());

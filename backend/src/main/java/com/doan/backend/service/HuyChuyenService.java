@@ -18,6 +18,7 @@ import java.util.*;
 public class HuyChuyenService {
     private final HuyChuyenRepository huyChuyenRepo;
     private final ChuyenRepository chuyenRepo;
+    private final BaiDangRepository baiDangRepo;
     private final GiaoDichRepository giaoDichRepo;
     private final TaiKhoanRepository taiKhoanRepo;
     private final PhienDangNhapRepository phienRepo;
@@ -85,6 +86,10 @@ public class HuyChuyenService {
                 .thoiGianHuy(LocalDateTime.now())
                 .phiHuy(phiHuy)
                 .build());
+
+        BaiDang baiDang = chuyen.getBaoGia().getBaiDang();
+        baiDang.setTrangThai("Đã hủy");
+        baiDangRepo.save(baiDang);
 
         boolean taiKhoanBiKhoa = false;
         if (isDriver) {

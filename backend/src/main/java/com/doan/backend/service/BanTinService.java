@@ -2,11 +2,13 @@ package com.doan.backend.service;
 
 import com.doan.backend.dto.BanTinFilterRequest;
 import com.doan.backend.entity.BaiDang;
+import com.doan.backend.entity.BaoGia;
 import com.doan.backend.entity.TaiKhoan;
 import com.doan.backend.entity.TaiXe;
 import com.doan.backend.entity.Xe;
 import com.doan.backend.exception.ForbiddenException;
 import com.doan.backend.repository.BaiDangRepository;
+import com.doan.backend.repository.BaoGiaRepository;
 import com.doan.backend.repository.TaiXeRepository;
 import com.doan.backend.repository.XeRepository;
 import lombok.RequiredArgsConstructor;
@@ -23,6 +25,7 @@ public class BanTinService {
     private final BaiDangRepository baiDangRepo;
     private final BaiDangService baiDangService;
     private final TaiXeService taiXeService;
+    private final BaoGiaRepository baoGiaRepo;
 
     public List<Map<String, Object>> getBanTinPhuHop(TaiKhoan currentUser, BanTinFilterRequest filter) {
         if (!Integer.valueOf(2).equals(currentUser.getNhomNguoiDung().getMaNhom())) {
@@ -56,7 +59,17 @@ public class BanTinService {
                         continue;
                     }
                 }
+                if (filter.getTuKhoa() != null && !filter.getTuKhoa().isBlank()) {
+                    String kw = filter.getTuKhoa().trim().toLowerCase();
+                    String haystack = (bd.getTieuDe() + " " + bd.getDiemLay() + " " + bd.getDiemGiao()).toLowerCase();
+                    if (!haystack.contains(kw)) {
+                        continue;
+                    }
+                }
                 if (filter.getMaLoaiXe() != null && !filter.getMaLoaiXe().equals(bd.getLoaiXe().getMaLoaiXe())) {
+                    continue;
+                }
+                if (filter.getMaLoaiHang() != null && !filter.getMaLoaiHang().equals(bd.getLoaiHang().getMaLoaiHang())) {
                     continue;
                 }
                 if (filter.getGiaoNhanh() != null && !filter.getGiaoNhanh().equals(bd.getGiaoNhanh())) {
@@ -77,6 +90,11 @@ public class BanTinService {
 
             Map<String, Object> dto = new LinkedHashMap<>(baiDangService.toBaiDangDto(bd));
             dto.put("xePhuHop", xePhuHop);
+            var myQuote = baoGiaRepo.findTopByBaiDang_MaBDAndTaiXe_MaTXOrderByMaBGDesc(bd.getMaBD(), tx.getMaTX());
+            dto.put("daBaoGia", myQuote.isPresent());
+            dto.put("maBGCuaToi", myQuote.map(BaoGia::getMaBG).orElse(null));
+            dto.put("giaDaBao", myQuote.map(BaoGia::getGiaBao).orElse(null));
+            dto.put("trangThaiBaoGiaCuaToi", myQuote.map(BaoGia::getTrangThai).orElse(null));
             result.add(dto);
         }
         return result;

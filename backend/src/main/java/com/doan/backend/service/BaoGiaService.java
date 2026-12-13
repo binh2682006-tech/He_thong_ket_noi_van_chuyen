@@ -74,6 +74,8 @@ public class BaoGiaService {
         if (xe.getTaiTrongKg().compareTo(bd.getKhoiLuongKg()) < 0) {
             throw new RuntimeException("Tải trọng xe (" + xe.getTaiTrongKg() + "kg) nhỏ hơn khối lượng hàng (" + bd.getKhoiLuongKg() + "kg)!");
         }
+        PricingHelper.kiemTraGia(bd.getLoaiXe(), bd.getToaDoLay(), bd.getToaDoGiao(),
+                bd.getKhoiLuongKg(), bd.getGiaoNhanh(), bd.getPhiDichVuThem(), giaBao);
         if (!tgGiao.isAfter(tgLay)) {
             throw new RuntimeException("Thời gian giao dự kiến phải sau thời gian lấy dự kiến!");
         }
@@ -109,6 +111,31 @@ public class BaoGiaService {
         }
         bg.setTrangThai("Rút lại");
         return toBaoGiaDto(baoGiaRepo.save(bg));
+    }
+
+    public List<Map<String, Object>> getBaoGiaCuaToi(TaiKhoan currentUser) {
+        TaiXe tx = taiXeRepo.findById(currentUser.getMaTK())
+                .orElseThrow(() -> new ForbiddenException("Bạn chưa khai báo hồ sơ tài xế!"));
+        List<BaoGia> list = baoGiaRepo.findByTaiXe_MaTXOrderByMaBGDesc(tx.getMaTX());
+        List<Map<String, Object>> res = new ArrayList<>();
+        for (BaoGia bg : list) {
+            Map<String, Object> m = toBaoGiaDto(bg);
+            BaiDang bd = bg.getBaiDang();
+            m.put("tieuDe", bd.getTieuDe());
+            m.put("diemLay", bd.getDiemLay());
+            m.put("diemGiao", bd.getDiemGiao());
+            m.put("khoiLuongKg", bd.getKhoiLuongKg());
+            m.put("giaMongMuon", bd.getGiaMongMuon());
+            m.put("giaoNhanh", bd.getGiaoNhanh());
+            m.put("trangThaiBaiDang", bd.getTrangThai());
+            m.put("maKH", bd.getKhachHang().getMaTK());
+            m.put("tenKH", bd.getKhachHang().getHoTen());
+            m.put("sdtKH", bd.getKhachHang().getSdt());
+            m.put("maChuyen", chuyenRepo.findByBaoGia_MaBG(bg.getMaBG())
+                    .map(Chuyen::getMaChuyen).orElse(null));
+            res.add(m);
+        }
+        return res;
     }
 
     public List<Map<String, Object>> getBaoGiaTheoBaiDang(Integer maBD) {

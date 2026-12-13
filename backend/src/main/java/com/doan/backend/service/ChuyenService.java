@@ -20,6 +20,9 @@ public class ChuyenService {
     private final AnhGiaoRepository anhGiaoRepo;
     private final GiaoDichRepository giaoDichRepo;
     private final KhieuNaiRepository khieuNaiRepo;
+    private final DanhGiaRepository danhGiaRepo;
+    private final HuyChuyenRepository huyChuyenRepo;
+    private final BaiDangRepository baiDangRepo;
     private final ThongBaoService thongBaoService;
     private final ViService viService;
 
@@ -33,20 +36,23 @@ public class ChuyenService {
         } else {
             list = chuyenRepo.findAll();
         }
-        return list.stream().map(this::toDto).toList();
+        return list.stream().map(c -> toDto(c, currentUser.getMaTK())).toList();
     }
 
     public Map<String, Object> getChiTiet(Integer maChuyen, TaiKhoan currentUser) {
         Chuyen chuyen = chuyenRepo.findById(maChuyen)
                 .orElseThrow(() -> new NoSuchElementException("Không tìm thấy chuyến #" + maChuyen));
         checkParticipantOrAdmin(chuyen, currentUser);
-        return toDto(chuyen);
+        return toDto(chuyen, currentUser.getMaTK());
     }
 
     @Transactional
     public Map<String, Object> chuyenBuocTiepTheo(Integer maChuyen, TaiKhoan currentUser, CapNhatTrangThaiChuyenRequest req) {
         Chuyen chuyen = chuyenRepo.findById(maChuyen)
                 .orElseThrow(() -> new NoSuchElementException("Không tìm thấy chuyến #" + maChuyen));
+        if (huyChuyenRepo.existsById(maChuyen)) {
+            throw new RuntimeException("Chuyến hàng #" + maChuyen + " đã bị hủy — không thể chuyển bước tiếp theo!");
+        }
         Integer maTX = chuyen.getBaoGia().getTaiXe().getMaTX();
         if (!currentUser.getMaTK().equals(maTX)) {
             throw new ForbiddenException("Chỉ tài xế phụ trách chuyến này mới được cập nhật trạng thái!");
@@ -124,6 +130,9 @@ public class ChuyenService {
 
     @Transactional
     public Map<String, Object> hoanThanhChuyen(Chuyen chuyen) {
+        if (huyChuyenRepo.existsById(chuyen.getMaChuyen())) {
+            throw new RuntimeException("Chuyến hàng #" + chuyen.getMaChuyen() + " đã bị hủy — không thể hoàn thành!");
+        }
         if (!Integer.valueOf(4).equals(chuyen.getTrangThaiChuyen().getThuTu())) {
             throw new RuntimeException("Chỉ có thể xác nhận hoàn thành khi chuyến đang ở bước 4 (Đã giao)!");
         }
@@ -132,6 +141,10 @@ public class ChuyenService {
         chuyen.setKhachDaNhan(true);
         chuyen.setTgXacNhanNhan(LocalDateTime.now());
         Chuyen saved = chuyenRepo.save(chuyen);
+
+        BaiDang baiDang = saved.getBaoGia().getBaiDang();
+        baiDang.setTrangThai("Hoàn thành");
+        baiDangRepo.save(baiDang);
 
         lichSuRepo.save(LichSuTrangThai.builder()
                 .chuyen(saved)
@@ -160,6 +173,10 @@ public class ChuyenService {
     }
 
     public Map<String, Object> toDto(Chuyen c) {
+        return toDto(c, null);
+    }
+
+    public Map<String, Object> toDto(Chuyen c, Integer maTK) {
         BaiDang bd = c.getBaoGia().getBaiDang();
         List<Map<String, Object>> timeline = lichSuRepo.findByChuyen_MaChuyenOrderByThoiGianAsc(c.getMaChuyen())
                 .stream().map(ls -> {
@@ -174,6 +191,7 @@ public class ChuyenService {
                 .stream().map(AnhGiao::getDuongDan).toList();
 
         Optional<GiaoDich> latestGd = giaoDichRepo.findTopByChuyen_MaChuyenOrderByThoiGianDesc(c.getMaChuyen());
+        Optional<HuyChuyen> huy = huyChuyenRepo.findById(c.getMaChuyen());
 
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("maChuyen", c.getMaChuyen());
@@ -188,6 +206,10 @@ public class ChuyenService {
         m.put("maTX", c.getBaoGia().getTaiXe().getMaTX());
         m.put("tenTaiXe", c.getBaoGia().getTaiXe().getTaiKhoan().getHoTen());
         m.put("bienSo", c.getBaoGia().getXe().getBienSo());
+        m.put("giaBao", c.getBaoGia().getGiaBao());
+        m.put("phiDichVuThem", bd.getPhiDichVuThem());
+        m.put("tongTien", c.getBaoGia().getGiaBao()
+                .add(bd.getPhiDichVuThem() != null ? bd.getPhiDichVuThem() : java.math.BigDecimal.ZERO));
         m.put("thuTu", c.getTrangThaiChuyen().getThuTu());
         m.put("trangThai", c.getTrangThaiChuyen().getTenTT());
         m.put("trangThaiEscrow", latestGd.map(GiaoDich::getTrangThai).orElse("Chưa thanh toán"));
@@ -199,6 +221,15 @@ public class ChuyenService {
         m.put("tgXacNhanNhan", c.getTgXacNhanNhan());
         m.put("timeline", timeline);
         m.put("anhGiao", anhGiao);
+        m.put("daHuy", huy.isPresent());
+        m.put("lyDoHuy", huy.map(HuyChuyen::getLyDo).orElse(null));
+        m.put("nguoiHuy", huy.map(h -> h.getNguoiHuy().getMaTK()).orElse(null));
+        m.put("tenNguoiHuy", huy.map(h -> h.getNguoiHuy().getHoTen()).orElse(null));
+        m.put("thoiGianHuy", huy.map(HuyChuyen::getThoiGianHuy).orElse(null));
+        m.put("phiHuy", huy.map(HuyChuyen::getPhiHuy).orElse(null));
+        // Cờ đánh giá tính theo người dùng đang đăng nhập (null = không xác định).
+        m.put("daDanhGia", maTK != null
+                && danhGiaRepo.existsByChuyen_MaChuyenAndNguoiDanhGia_MaTK(c.getMaChuyen(), maTK));
         return m;
     }
 }

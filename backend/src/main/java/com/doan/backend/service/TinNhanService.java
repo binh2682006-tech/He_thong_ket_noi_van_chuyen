@@ -98,6 +98,7 @@ public class TinNhanService {
                 conv.put("maBG", maBG);
                 conv.put("doiTacId", partner.getMaTK());
                 conv.put("tenDoiTac", partner.getHoTen());
+                conv.put("trangThaiDon", tn.getBaiDang().getTrangThai());
                 conv.put("tinNhanCuoi", tn.getNoiDung());
                 conv.put("thoiGian", tn.getThoiGian());
                 dedup.put(key, conv);

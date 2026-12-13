@@ -47,6 +47,7 @@ public class AuthService {
                 .sdt(req.getSdt())
                 .email(req.getEmail())
                 .matKhauHash(passwordEncoder.encode(req.getMatKhau()))
+                .diaChi(req.getDiaChi() != null ? req.getDiaChi().trim() : null)
                 .trangThai("Hoạt động")
                 .ngayTao(LocalDateTime.now())
                 .build();

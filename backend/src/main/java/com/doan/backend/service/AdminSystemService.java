@@ -64,6 +64,14 @@ public class AdminSystemService {
         if ("Bị khóa".equals(status) && (req.getLyDoKhoa() == null || req.getLyDoKhoa().isBlank())) {
             throw new RuntimeException("Bắt buộc nhập lý do khi khóa tài khoản!");
         }
+        if ("Bị khóa".equals(status)) {
+            if (tk.getNhomNguoiDung() != null && "Admin".equals(tk.getNhomNguoiDung().getTenNhom())) {
+                throw new RuntimeException("Không được phép khóa tài khoản Admin!");
+            }
+            if (admin != null && tk.getMaTK().equals(admin.getMaTK())) {
+                throw new RuntimeException("Admin không được tự khóa tài khoản của chính mình!");
+            }
+        }
 
         tk.setTrangThai(status);
         tk.setLyDoKhoa("Bị khóa".equals(status) ? req.getLyDoKhoa().trim() : null);
@@ -107,6 +115,7 @@ public class AdminSystemService {
     public ThamSo capNhatThamSo(TaiKhoan admin, ThamSoUpdateRequest req) {
         ThamSo ts = thamSoRepo.findById(req.getMaTS())
                 .orElseThrow(() -> new NoSuchElementException("Không tìm thấy tham số " + req.getMaTS()));
+        kiemTraMienGiaTriThamSo(ts.getMaTS(), req.getGiaTri());
         BigDecimal oldVal = ts.getGiaTri();
         ts.setGiaTri(req.getGiaTri());
         if (req.getGhiChu() != null) {
@@ -118,9 +127,41 @@ public class AdminSystemService {
         return saved;
     }
 
+    private void kiemTraMienGiaTriThamSo(String maTS, BigDecimal giaTri) {
+        if (giaTri == null) {
+            throw new RuntimeException("Giá trị tham số không được trống!");
+        }
+        BigDecimal min;
+        BigDecimal max;
+        switch (maTS) {
+            case "TS01" -> { min = BigDecimal.ZERO; max = BigDecimal.valueOf(100); }
+            case "TS02" -> { min = BigDecimal.ZERO; max = BigDecimal.valueOf(100); }
+            case "TS03" -> { min = BigDecimal.ONE; max = BigDecimal.valueOf(168); }
+            case "TS04" -> { min = BigDecimal.ONE; max = BigDecimal.valueOf(720); }
+            case "TS05" -> { min = BigDecimal.ONE; max = BigDecimal.valueOf(90); }
+            case "TS06" -> { min = BigDecimal.ZERO; max = BigDecimal.valueOf(100_000_000); }
+            case "TS07" -> { min = BigDecimal.ONE; max = BigDecimal.valueOf(60); }
+            case "TS08" -> { min = BigDecimal.ONE; max = BigDecimal.valueOf(10); }
+            case "TS09" -> { min = BigDecimal.ONE; max = BigDecimal.valueOf(720); }
+            case "TS10" -> { min = BigDecimal.valueOf(16); max = BigDecimal.valueOf(99); }
+            case "TS11" -> { min = BigDecimal.ONE; max = BigDecimal.valueOf(100); }
+            case "TS12" -> { min = BigDecimal.ONE; max = BigDecimal.valueOf(365); }
+            case "TS13" -> { min = BigDecimal.valueOf(6); max = BigDecimal.valueOf(64); }
+            default -> { return; }
+        }
+        if (giaTri.compareTo(min) < 0 || giaTri.compareTo(max) > 0) {
+            throw new RuntimeException("Giá trị tham số " + maTS + " phải nằm trong khoảng "
+                    + min.stripTrailingZeros().toPlainString() + " - "
+                    + max.stripTrailingZeros().toPlainString() + "!");
+        }
+    }
+
     public BaoCaoResponse thongKeBaoCao(LocalDate tuNgay, LocalDate denNgay) {
         LocalDate from = (tuNgay != null) ? tuNgay : LocalDate.now().minusMonths(1);
         LocalDate to = (denNgay != null) ? denNgay : LocalDate.now();
+        if (from.isAfter(to)) {
+            throw new RuntimeException("Từ ngày phải nhỏ hơn hoặc bằng đến ngày!");
+        }
         LocalDateTime startDt = from.atStartOfDay();
         LocalDateTime endDt = to.plusDays(1).atStartOfDay().minusSeconds(1);
 
@@ -146,10 +187,10 @@ public class AdminSystemService {
         return BaoCaoResponse.builder()
                 .tuNgay(from)
                 .denNgay(to)
-                .tongBaiDang(baiDangRepo.count())
-                .tongChuyenHoanThanh(chuyenRepo.findByTrangThaiChuyen_ThuTu(5).size())
-                .tongHuyChuyen(huyChuyenRepo.count())
-                .tongKhieuNai(khieuNaiRepo.count())
+                .tongBaiDang(baiDangRepo.countByNgayDangBetween(startDt, endDt))
+                .tongChuyenHoanThanh(chuyenRepo.countHoanThanhTrongKhoang(startDt, endDt))
+                .tongHuyChuyen(huyChuyenRepo.countByThoiGianHuyBetween(startDt, endDt))
+                .tongKhieuNai(khieuNaiRepo.countByThoiGianGuiBetween(startDt, endDt))
                 .tongDoanhThuCuoc(doanhThu)
                 .tongHoaHong(hoaHong)
                 .tongGiaiNgan(giaiNgan)

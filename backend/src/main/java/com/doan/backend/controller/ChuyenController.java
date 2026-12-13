@@ -4,6 +4,7 @@ import com.doan.backend.dto.CapNhatTrangThaiChuyenRequest;
 import com.doan.backend.entity.TaiKhoan;
 import com.doan.backend.service.ChuyenService;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -32,7 +33,7 @@ public class ChuyenController {
     @PatchMapping("/{id}/buoc-tiep-theo")
     public ResponseEntity<Map<String, Object>> nextStep(
             @PathVariable Integer id,
-            @RequestBody(required = false) CapNhatTrangThaiChuyenRequest req,
+            @Valid @RequestBody(required = false) CapNhatTrangThaiChuyenRequest req,
             HttpServletRequest request) {
         TaiKhoan user = (TaiKhoan) request.getAttribute("currentUser");
         return ResponseEntity.ok(chuyenService.chuyenBuocTiepTheo(id, user, req));

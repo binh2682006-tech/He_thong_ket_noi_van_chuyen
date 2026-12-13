@@ -5,6 +5,7 @@ import com.doan.backend.entity.*;
 import com.doan.backend.exception.ForbiddenException;
 import com.doan.backend.repository.ChuyenRepository;
 import com.doan.backend.repository.GiaoDichRepository;
+import com.doan.backend.repository.HuyChuyenRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,6 +19,7 @@ import java.util.*;
 public class ThanhToanService {
     private final GiaoDichRepository giaoDichRepo;
     private final ChuyenRepository chuyenRepo;
+    private final HuyChuyenRepository huyChuyenRepo;
     private final ThongBaoService thongBaoService;
 
     public Map<String, Object> getThongTinThanhToanChuyen(Integer maChuyen, TaiKhoan currentUser) {
@@ -52,6 +54,9 @@ public class ThanhToanService {
     public Map<String, Object> thanhToanEscrow(TaiKhoan currentUser, ThanhToanRequest req) {
         Chuyen chuyen = chuyenRepo.findById(req.getMaChuyen())
                 .orElseThrow(() -> new NoSuchElementException("Không tìm thấy chuyến #" + req.getMaChuyen()));
+        if (huyChuyenRepo.existsById(chuyen.getMaChuyen())) {
+            throw new RuntimeException("Chuyến hàng #" + chuyen.getMaChuyen() + " đã bị hủy — không thể thanh toán Escrow!");
+        }
         BaiDang bd = chuyen.getBaoGia().getBaiDang();
         if (!bd.getKhachHang().getMaTK().equals(currentUser.getMaTK())) {
             throw new ForbiddenException("Chỉ chủ đơn hàng mới được thanh toán Escrow!");

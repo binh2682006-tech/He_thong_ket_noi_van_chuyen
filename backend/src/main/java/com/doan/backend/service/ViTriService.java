@@ -4,6 +4,7 @@ import com.doan.backend.dto.ViTriRequest;
 import com.doan.backend.entity.*;
 import com.doan.backend.exception.ForbiddenException;
 import com.doan.backend.repository.ChuyenRepository;
+import com.doan.backend.repository.HuyChuyenRepository;
 import com.doan.backend.repository.ViTriRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -17,11 +18,15 @@ import java.util.*;
 public class ViTriService {
     private final ViTriRepository viTriRepo;
     private final ChuyenRepository chuyenRepo;
+    private final HuyChuyenRepository huyChuyenRepo;
 
     @Transactional
     public Map<String, Object> capNhatViTri(Integer maChuyen, TaiKhoan currentUser, ViTriRequest req) {
         Chuyen chuyen = chuyenRepo.findById(maChuyen)
                 .orElseThrow(() -> new NoSuchElementException("Không tìm thấy chuyến #" + maChuyen));
+        if (huyChuyenRepo.existsById(maChuyen)) {
+            throw new RuntimeException("Chuyến hàng #" + maChuyen + " đã bị hủy — không thể phát tọa độ GPS!");
+        }
         if (!chuyen.getBaoGia().getTaiXe().getMaTX().equals(currentUser.getMaTK())) {
             throw new ForbiddenException("Chỉ tài xế phụ trách chuyến này mới được gửi tọa độ GPS!");
         }

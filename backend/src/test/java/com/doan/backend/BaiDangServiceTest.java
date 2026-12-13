@@ -42,6 +42,32 @@ class BaiDangServiceTest {
     }
 
     @Test
+    void priceAndWeightOutsideAllowedRangeAreRejected() throws Exception {
+        String khachToken = login("khach@demo.com");
+        LoaiHang noiThat = loaiHangRepo.findByTenLoaiHang("Đồ nội thất").orElseThrow();
+        LoaiXe xeMay = loaiXeRepo.findByTenLoaiXe("Xe máy").orElseThrow();
+        String tgLay = LocalDateTime.now().plusDays(1).withNano(0).toString();
+
+        // Giá quá thấp so với khung đề xuất -> 400
+        mockMvc.perform(post("/api/bai-dang")
+                        .header("Authorization", "Bearer " + khachToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"maLoaiHang":%d,"maLoaiXe":%d,"tieuDe":"Giá phá giá","diemLay":"Quận 1","diemGiao":"Quận 7","toaDoLay":"10.7769,106.7009","toaDoGiao":"10.7327,106.7218","khoiLuongKg":20,"thoiGianLay":"%s","giaMongMuon":1000,"nguoiNhan":"Anh A","sdtNguoiNhan":"0912345678"}
+                                """.formatted(noiThat.getMaLoaiHang(), xeMay.getMaLoaiXe(), tgLay)))
+                .andExpect(status().isBadRequest());
+
+        // Khối lượng vượt tải trọng xe máy -> 400
+        mockMvc.perform(post("/api/bai-dang")
+                        .header("Authorization", "Bearer " + khachToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"maLoaiHang":%d,"maLoaiXe":%d,"tieuDe":"Quá tải","diemLay":"Quận 1","diemGiao":"Quận 7","toaDoLay":"10.7769,106.7009","toaDoGiao":"10.7327,106.7218","khoiLuongKg":500,"thoiGianLay":"%s","giaMongMuon":100000,"nguoiNhan":"Anh A","sdtNguoiNhan":"0912345678"}
+                                """.formatted(noiThat.getMaLoaiHang(), xeMay.getMaLoaiXe(), tgLay)))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void qd3RulesAndPostLifecycleShouldWork() throws Exception {
         String khachToken = login("khach@demo.com");
         String taixeToken = login("taixe@demo.com");
