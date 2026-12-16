@@ -251,13 +251,19 @@ export default function CustomerMyPostsPage() {
                           Chat 1-1
                         </Link>
                         {canChoose && q.trangThai === 'Còn hiệu lực' && (
-                          <button
-                            type="button"
-                            onClick={() => setConfirmQuote({ maBD: p.maBD, quote: q })}
-                            className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold"
-                          >
-                            Chốt ngay
-                          </button>
+                          q.taiXeDangBan ? (
+                            <span className="px-3 py-1.5 bg-amber-100 text-amber-800 rounded-lg text-xs font-semibold">
+                              Tài xế đang bận chuyến khác
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmQuote({ maBD: p.maBD, quote: q })}
+                              className="px-3 py-1.5 bg-brand hover:bg-brand-dark text-white rounded-lg text-xs font-semibold"
+                            >
+                              Chốt ngay
+                            </button>
+                          )
                         )}
                       </div>
                     </div>

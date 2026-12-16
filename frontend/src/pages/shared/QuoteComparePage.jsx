@@ -327,12 +327,18 @@ export default function QuoteComparePage() {
                   >
                     Chat 1-1
                   </Link>
-                  <button
-                    onClick={() => setConfirmQuote(q)}
-                    className="px-3 py-1.5 bg-emerald-600 text-white rounded-lg text-xs font-semibold"
-                  >
-                    Chọn tài xế
-                  </button>
+                  {q.taiXeDangBan ? (
+                    <span className="px-3 py-1.5 bg-amber-100 text-amber-800 rounded-lg text-xs font-semibold">
+                      Tài xế đang bận chuyến khác
+                    </span>
+                  ) : (
+                    <button
+                      onClick={() => setConfirmQuote(q)}
+                      className="px-3 py-1.5 bg-brand hover:bg-brand-dark text-white rounded-lg text-xs font-semibold"
+                    >
+                      Chọn tài xế
+                    </button>
+                  )}
                 </>
               )}
               {user?.maNhom === 2 && q.maTX === user.maTK && q.trangThai === 'Còn hiệu lực' && (

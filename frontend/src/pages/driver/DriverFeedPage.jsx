@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { banTinApi } from '../../api/banTinApi';
 import { baiDangApi } from '../../api/baiDangApi';
 import { baoGiaApi } from '../../api/baoGiaApi';
+import { chuyenApi } from '../../api/chuyenApi';
 import { fetchDrivingRoute, parseCoord } from '../../utils/geocoding';
 import { estimatePrice, formatVND } from '../../utils/pricing';
 import ConfirmModal from '../../components/UI/ConfirmModal';
@@ -49,6 +50,11 @@ export default function DriverFeedPage() {
   const [qKm, setQKm] = useState(null);
   const [saving, setSaving] = useState(false);
   const [pendingConfirm, setPendingConfirm] = useState(null);
+  const [activeTrip, setActiveTrip] = useState(null);
+
+  const loadActiveTrip = () => {
+    chuyenApi.getActiveTrip().then((res) => setActiveTrip(res || null)).catch(() => setActiveTrip(null));
+  };
 
   const loadFeed = async () => {
     setErr('');
@@ -86,6 +92,7 @@ export default function DriverFeedPage() {
       .catch(() => {});
     loadFeed();
     loadMyQuotes();
+    loadActiveTrip();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -334,6 +341,22 @@ export default function DriverFeedPage() {
       </div>
 
       {msg && <div className="p-3 bg-green-50 text-green-700 rounded-xl text-sm">{msg}</div>}
+      {activeTrip?.dangBan && (
+        <div className="p-4 bg-amber-50 border border-amber-300 rounded-2xl flex flex-wrap items-center justify-between gap-3 text-sm text-amber-900">
+          <div>
+            <b>Bạn đang thực hiện Chuyến #{activeTrip.maChuyen}</b> ({activeTrip.trangThai}) — {activeTrip.tieuDe}.
+            <div className="text-xs text-amber-800 mt-0.5">
+              Mỗi tài xế chỉ thực hiện tối đa 1 chuyến tại 1 thời điểm. Hãy hoàn tất giao hàng (bước 4) trước khi gửi báo giá hoặc nhận đơn mới.
+            </div>
+          </div>
+          <Link
+            to={`/trips?maChuyen=${activeTrip.maChuyen}`}
+            className="px-3.5 py-2 bg-brand hover:bg-brand-dark text-white rounded-xl text-xs font-semibold shrink-0"
+          >
+            Đi tới chuyến đang chạy →
+          </Link>
+        </div>
+      )}
       {err && (
         <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl text-sm text-amber-800">
           {err}{' '}
@@ -394,6 +417,7 @@ export default function DriverFeedPage() {
                 </Link>
                 {p.giaMongMuon && (
                   <button
+                    disabled={!!activeTrip?.dangBan}
                     onClick={() =>
                       setPendingConfirm({
                         title: `Nhận đơn #${p.maBD}?`,
@@ -402,7 +426,7 @@ export default function DriverFeedPage() {
                         run: () => handleQuickAccept(p),
                       })
                     }
-                    className="px-3 py-1.5 bg-emerald-600 text-white rounded-lg text-xs font-semibold"
+                    className="px-3 py-1.5 bg-emerald-600 text-white rounded-lg text-xs font-semibold disabled:opacity-40 disabled:cursor-not-allowed"
                   >
                     Nhận ngay
                   </button>
@@ -412,7 +436,11 @@ export default function DriverFeedPage() {
                     Đã báo giá
                   </Link>
                 ) : (
-                  <button onClick={() => openQuote(p)} className="px-3 py-1.5 bg-brand hover:bg-brand-dark text-white rounded-lg text-xs font-semibold">
+                  <button
+                    disabled={!!activeTrip?.dangBan}
+                    onClick={() => openQuote(p)}
+                    className="px-3 py-1.5 bg-brand hover:bg-brand-dark text-white rounded-lg text-xs font-semibold disabled:opacity-40 disabled:cursor-not-allowed"
+                  >
                     Gửi báo giá
                   </button>
                 )}

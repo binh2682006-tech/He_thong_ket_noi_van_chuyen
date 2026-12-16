@@ -53,7 +53,20 @@ export default function ChatPage() {
   useEffect(() => {
     if (!active) return;
     const load = () => {
-      tinNhanApi.getMessages(active).then((res) => setMessages(res || [])).catch(() => {});
+      tinNhanApi
+        .getMessages(active)
+        .then((res) => {
+          setMessages(res || []);
+          setConversations((prev) =>
+            prev.map((c) =>
+              c.maBD === active.maBD && c.doiTacId === active.doiTacId && (c.maBG || null) === (active.maBG || null)
+                ? { ...c, soChuaDoc: 0 }
+                : c
+            )
+          );
+          window.dispatchEvent(new Event('chat-unread-changed'));
+        })
+        .catch(() => {});
     };
     load();
     const t = setInterval(load, 3000);
@@ -141,7 +154,16 @@ export default function ChatPage() {
                 active && active.maBD === c.maBD && active.doiTacId === c.doiTacId ? 'bg-brand-soft/60' : ''
               }`}
             >
-              <div className="font-semibold text-sm">{c.tenDoiTac} — Đơn #{c.maBD}</div>
+              <div className="flex items-center justify-between gap-2">
+                <div className={`text-sm truncate ${c.soChuaDoc > 0 ? 'font-bold text-slate-900' : 'font-semibold'}`}>
+                  {c.tenDoiTac} — Đơn #{c.maBD}
+                </div>
+                {c.soChuaDoc > 0 && (
+                  <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-red-600 text-white text-[10px] font-bold shrink-0">
+                    {c.soChuaDoc > 99 ? '99+' : c.soChuaDoc}
+                  </span>
+                )}
+              </div>
               <div className="text-xs text-slate-600 truncate">{c.tieuDe}</div>
               <div className="flex items-center gap-2 mt-1">
                 {c.trangThaiDon && (
@@ -151,7 +173,9 @@ export default function ChatPage() {
                 )}
                 <span className="text-[10px] text-slate-400">{formatDateTime(c.thoiGian)}</span>
               </div>
-              <div className="text-xs text-slate-500 truncate mt-1">{c.tinNhanCuoi}</div>
+              <div className={`text-xs truncate mt-1 ${c.soChuaDoc > 0 ? 'font-semibold text-slate-900' : 'text-slate-500'}`}>
+                {c.tinNhanCuoi}
+              </div>
             </button>
           ))}
           {conversations.length === 0 && <div className="p-4 text-sm text-slate-400">Chưa có hội thoại nào</div>}
@@ -200,14 +224,20 @@ export default function ChatPage() {
                   {cardErr && <div className="text-xs text-red-600">{cardErr}</div>}
                   <div className="flex flex-wrap gap-2">
                     {user?.maNhom === 1 && quoteInfo && postInfo?.trangThai === 'Đã duyệt' && quoteInfo.trangThai === 'Còn hiệu lực' && (
-                      <button
-                        type="button"
-                        onClick={() => setOpenChoose(true)}
-                        disabled={choosing}
-                        className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold disabled:opacity-50"
-                      >
-                        {choosing ? 'Đang chốt...' : 'Chốt tài xế này'}
-                      </button>
+                      quoteInfo.taiXeDangBan ? (
+                        <span className="px-3 py-1.5 bg-amber-100 text-amber-800 rounded-lg text-xs font-semibold">
+                          Tài xế đang bận chuyến khác
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setOpenChoose(true)}
+                          disabled={choosing}
+                          className="px-3 py-1.5 bg-brand hover:bg-brand-dark text-white rounded-lg text-xs font-semibold disabled:opacity-50"
+                        >
+                          {choosing ? 'Đang chốt...' : 'Chốt tài xế này'}
+                        </button>
+                      )
                     )}
                     <Link to={`/quotes?maBD=${active.maBD}`} className="px-3 py-1.5 bg-white border border-slate-200 text-slate-700 rounded-lg text-xs font-semibold">
                       Xem báo giá đơn

@@ -24,6 +24,12 @@ public class ChuyenController {
         return ResponseEntity.ok(chuyenService.getChuyenCuaToi(user));
     }
 
+    @GetMapping("/dang-chay")
+    public ResponseEntity<Map<String, Object>> activeTrip(HttpServletRequest request) {
+        TaiKhoan user = (TaiKhoan) request.getAttribute("currentUser");
+        return ResponseEntity.ok(chuyenService.getChuyenDangChayCuaTaiXe(user));
+    }
+
     @GetMapping("/{id}")
     public ResponseEntity<Map<String, Object>> detail(@PathVariable Integer id, HttpServletRequest request) {
         TaiKhoan user = (TaiKhoan) request.getAttribute("currentUser");

@@ -55,6 +55,9 @@ public class BaoGiaService {
         if (!"Đã duyệt".equals(tx.getTrangThaiDuyet())) {
             throw new ForbiddenException("Hồ sơ tài xế chưa được duyệt!");
         }
+        if (chuyenRepo.hasActiveTrip(tx.getMaTX())) {
+            throw new RuntimeException("Bạn đang thực hiện một chuyến hàng chưa giao xong, không thể gửi báo giá hoặc nhận thêm đơn mới!");
+        }
 
         BaiDang bd = baiDangRepo.findById(maBD)
                 .orElseThrow(() -> new NoSuchElementException("Không tìm thấy bài đăng #" + maBD));
@@ -162,6 +165,10 @@ public class BaoGiaService {
         if (!"Còn hiệu lực".equals(selected.getTrangThai()) || selected.getHieuLucDen().isBefore(LocalDateTime.now())) {
             throw new RuntimeException("Báo giá này không còn hiệu lực!");
         }
+        Integer chosenDriverId = selected.getTaiXe().getMaTX();
+        if (chuyenRepo.hasActiveTrip(chosenDriverId)) {
+            throw new RuntimeException("Tài xế này hiện đang thực hiện một chuyến hàng khác, vui lòng chọn tài xế khác!");
+        }
 
         selected.setTrangThai("Được chọn");
         baoGiaRepo.save(selected);
@@ -173,6 +180,15 @@ public class BaoGiaService {
                 baoGiaRepo.save(other);
                 thongBaoService.guiThongBao(other.getTaiXe().getMaTX(), "BAO_GIA_HET_HAN",
                         "Đơn hàng #" + bd.getMaBD() + " đã chọn tài xế khác.");
+            }
+        }
+
+        // Hủy hiệu lực các báo giá còn lại của chính tài xế này trên các đơn khác để chống chọn trùng
+        List<BaoGia> driverOtherQuotes = baoGiaRepo.findByTaiXe_MaTXAndTrangThai(chosenDriverId, "Còn hiệu lực");
+        for (BaoGia dq : driverOtherQuotes) {
+            if (!dq.getMaBG().equals(selected.getMaBG())) {
+                dq.setTrangThai("Hết hạn");
+                baoGiaRepo.save(dq);
             }
         }
 
@@ -222,6 +238,7 @@ public class BaoGiaService {
         m.put("hieuLucDen", bg.getHieuLucDen());
         m.put("ghiChu", bg.getGhiChu());
         m.put("trangThai", bg.getTrangThai());
+        m.put("taiXeDangBan", chuyenRepo.hasActiveTrip(bg.getTaiXe().getMaTX()));
         return m;
     }
 }

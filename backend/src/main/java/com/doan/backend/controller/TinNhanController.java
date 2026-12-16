@@ -34,6 +34,12 @@ public class TinNhanController {
         return ResponseEntity.ok(tinNhanService.getConversations(user));
     }
 
+    @GetMapping("/chua-doc")
+    public ResponseEntity<Map<String, Object>> unreadCount(HttpServletRequest request) {
+        TaiKhoan user = (TaiKhoan) request.getAttribute("currentUser");
+        return ResponseEntity.ok(Map.of("unreadCount", tinNhanService.getUnreadCount(user)));
+    }
+
     @PostMapping
     public ResponseEntity<Map<String, Object>> send(HttpServletRequest request,
                                                     @Valid @RequestBody TinNhanRequest req) {

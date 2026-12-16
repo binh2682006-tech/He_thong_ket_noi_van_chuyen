@@ -67,6 +67,7 @@ Hệ thống quản lý giao hàng/
 
 1. Sao chép file `.env.example` thành `.env` (nếu chưa có) và điều chỉnh mật khẩu nếu cần.
 2. Mở Docker Desktop, sau đó chạy tại thư mục gốc dự án:
+
    ```powershell
    docker compose up -d
    ```

@@ -39,4 +39,8 @@ public class TinNhan {
     @Builder.Default
     @Column(name = "ThoiGian", nullable = false)
     private LocalDateTime thoiGian = LocalDateTime.now();
+
+    @Builder.Default
+    @Column(name = "DaDoc", nullable = false, columnDefinition = "BIT(1) DEFAULT 0")
+    private Boolean daDoc = false;
 }

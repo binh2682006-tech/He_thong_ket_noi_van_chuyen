@@ -41,6 +41,7 @@ public class TinNhanService {
         }
     }
 
+    @Transactional
     public List<Map<String, Object>> getMessages(TaiKhoan currentUser, Integer maBD, Integer maBG, Integer doiTacId) {
         BaiDang bd = baiDangRepo.findById(maBD)
                 .orElseThrow(() -> new NoSuchElementException("Không tìm thấy bài đăng #" + maBD));
@@ -49,12 +50,18 @@ public class TinNhanService {
 
         validateParticipant(currentUser, bd, bg, doiTacId);
 
+        tinNhanRepo.markConversationAsRead(maBD, maBG, doiTacId, currentUser.getMaTK());
+
         List<TinNhan> list = tinNhanRepo.findConversation(maBD, maBG, currentUser.getMaTK(), doiTacId);
         List<Map<String, Object>> res = new ArrayList<>();
         for (TinNhan tn : list) {
             res.add(toDto(tn));
         }
         return res;
+    }
+
+    public long getUnreadCount(TaiKhoan currentUser) {
+        return tinNhanRepo.countByNguoiNhan_MaTKAndDaDocFalse(currentUser.getMaTK());
     }
 
     @Transactional
@@ -76,6 +83,7 @@ public class TinNhanService {
                 .nguoiNhan(nguoiNhan)
                 .noiDung(req.getNoiDung().trim())
                 .thoiGian(LocalDateTime.now())
+                .daDoc(false)
                 .build());
 
         thongBaoService.guiThongBao(nguoiNhan.getMaTK(), "TIN_NHAN_MOI",
@@ -101,6 +109,8 @@ public class TinNhanService {
                 conv.put("trangThaiDon", tn.getBaiDang().getTrangThai());
                 conv.put("tinNhanCuoi", tn.getNoiDung());
                 conv.put("thoiGian", tn.getThoiGian());
+                conv.put("soChuaDoc", tinNhanRepo.countUnreadInConversation(
+                        tn.getBaiDang().getMaBD(), maBG, partner.getMaTK(), currentUser.getMaTK()));
                 dedup.put(key, conv);
             }
         }
@@ -117,6 +127,7 @@ public class TinNhanService {
         m.put("maNguoiNhan", tn.getNguoiNhan().getMaTK());
         m.put("noiDung", tn.getNoiDung());
         m.put("thoiGian", tn.getThoiGian());
+        m.put("daDoc", Boolean.TRUE.equals(tn.getDaDoc()));
         return m;
     }
 }

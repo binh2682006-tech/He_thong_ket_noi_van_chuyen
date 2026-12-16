@@ -19,4 +19,24 @@ public interface ChuyenRepository extends JpaRepository<Chuyen, Integer> {
     @Query("select count(c) from Chuyen c where c.trangThaiChuyen.thuTu = 5 "
             + "and c.tgXacNhanNhan between :from and :to")
     long countHoanThanhTrongKhoang(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
+
+    @Query("select count(c) > 0 from Chuyen c "
+            + "where c.baoGia.taiXe.maTX = :maTX "
+            + "and c.trangThaiChuyen.thuTu in (1, 2, 3) "
+            + "and not exists (select 1 from HuyChuyen h where h.maChuyen = c.maChuyen)")
+    boolean hasActiveTrip(@Param("maTX") Integer maTX);
+
+    @Query("select c from Chuyen c "
+            + "where c.baoGia.taiXe.maTX = :maTX "
+            + "and c.trangThaiChuyen.thuTu in (1, 2, 3) "
+            + "and not exists (select 1 from HuyChuyen h where h.maChuyen = c.maChuyen) "
+            + "order by c.maChuyen desc")
+    List<Chuyen> findActiveTripsByDriver(@Param("maTX") Integer maTX);
+
+    @Query("select count(c) > 0 from Chuyen c "
+            + "where c.baoGia.taiXe.maTX = :maTX "
+            + "and c.maChuyen <> :excludeMaChuyen "
+            + "and c.trangThaiChuyen.thuTu in (1, 2, 3) "
+            + "and not exists (select 1 from HuyChuyen h where h.maChuyen = c.maChuyen)")
+    boolean hasOtherActiveTrip(@Param("maTX") Integer maTX, @Param("excludeMaChuyen") Integer excludeMaChuyen);
 }

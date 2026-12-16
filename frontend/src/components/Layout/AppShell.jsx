@@ -20,6 +20,7 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import NotificationBell from '../NotificationBell';
 import { viApi } from '../../api/viApi';
+import { tinNhanApi } from '../../api/tinNhanApi';
 
 const MENU_ICONS = {
   '/profile': User,
@@ -41,6 +42,27 @@ export default function AppShell({ headerExtra }) {
   const { user, menus, logout } = useAuth();
   const navigate = useNavigate();
   const [balance, setBalance] = useState(null);
+  const [unreadChat, setUnreadChat] = useState(0);
+
+  useEffect(() => {
+    if (!user?.maTK) {
+      setUnreadChat(0);
+      return;
+    }
+    const fetchUnreadChat = () => {
+      tinNhanApi
+        .getUnreadCount()
+        .then((res) => setUnreadChat(Number(res?.unreadCount || 0)))
+        .catch(() => {});
+    };
+    fetchUnreadChat();
+    const timer = setInterval(fetchUnreadChat, 5000);
+    window.addEventListener('chat-unread-changed', fetchUnreadChat);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('chat-unread-changed', fetchUnreadChat);
+    };
+  }, [user?.maTK]);
 
   useEffect(() => {
     if (user?.maNhom !== 2) {
@@ -100,6 +122,14 @@ export default function AppShell({ headerExtra }) {
                     >
                       <Icon className="w-4 h-4 shrink-0" />
                       <span className="truncate">{item.tenCN}</span>
+                      {item.url === '/chat' && unreadChat > 0 && (
+                        <span
+                          aria-label={`${unreadChat} tin nhắn chưa đọc`}
+                          className="ml-auto inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-red-600 text-white text-[10px] font-bold"
+                        >
+                          {unreadChat > 99 ? '99+' : unreadChat}
+                        </span>
+                      )}
                     </NavLink>
                   );
                 })}
@@ -173,12 +203,15 @@ export default function AppShell({ headerExtra }) {
             key={item.maCN}
             to={item.url}
             className={({ isActive }) =>
-              `text-[11px] text-center px-2 py-1 rounded ${
+              `relative text-[11px] text-center px-2 py-1 rounded ${
                 isActive ? 'text-brand font-bold' : 'text-slate-600'
               }`
             }
           >
             {item.tenCN.split(' ').slice(0, 2).join(' ')}
+            {item.url === '/chat' && unreadChat > 0 && (
+              <span className="absolute top-0.5 right-0.5 w-2 h-2 rounded-full bg-red-600" />
+            )}
           </NavLink>
         ))}
       </nav>

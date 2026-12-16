@@ -57,6 +57,16 @@ class ChuyenServiceTest {
         TaiKhoan khach = taiKhoanRepo.findBySdtOrEmail("khach@demo.com", "khach@demo.com").orElseThrow();
         TaiKhoan driverTk = taiKhoanRepo.findBySdtOrEmail("taixe@demo.com", "taixe@demo.com").orElseThrow();
 
+        // Tạm chuyển các chuyến đang chạy sẵn (vd: demo c4) sang bước 4 trong thời gian test, khôi phục ở finally
+        var pausedTrips = chuyenRepo.findActiveTripsByDriver(driverTk.getMaTK());
+        var originalStates = new java.util.HashMap<Integer, TrangThaiChuyen>();
+        TrangThaiChuyen tt4 = trangThaiRepo.findByThuTu(4).orElseThrow();
+        for (Chuyen active : pausedTrips) {
+            originalStates.put(active.getMaChuyen(), active.getTrangThaiChuyen());
+            active.setTrangThaiChuyen(tt4);
+            chuyenRepo.save(active);
+        }
+
         BaiDang bd = baiDangRepo.save(BaiDang.builder()
                 .khachHang(khach)
                 .loaiHang(loaiHangRepo.findByTenLoaiHang("Hàng tiêu dùng").orElseThrow())
@@ -148,6 +158,12 @@ class ChuyenServiceTest {
             chuyenRepo.deleteById(chuyen.getMaChuyen());
             baoGiaRepo.deleteByBaiDang_MaBD(bd.getMaBD());
             baiDangRepo.deleteById(bd.getMaBD());
+            for (var entry : originalStates.entrySet()) {
+                chuyenRepo.findById(entry.getKey()).ifPresent(c -> {
+                    c.setTrangThaiChuyen(entry.getValue());
+                    chuyenRepo.save(c);
+                });
+            }
         }
     }
 }

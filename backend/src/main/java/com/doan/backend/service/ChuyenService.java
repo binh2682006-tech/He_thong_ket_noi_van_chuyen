@@ -39,6 +39,29 @@ public class ChuyenService {
         return list.stream().map(c -> toDto(c, currentUser.getMaTK())).toList();
     }
 
+    public Map<String, Object> getChuyenDangChayCuaTaiXe(TaiKhoan currentUser) {
+        Map<String, Object> res = new LinkedHashMap<>();
+        if (!Integer.valueOf(2).equals(currentUser.getNhomNguoiDung().getMaNhom())) {
+            res.put("dangBan", false);
+            return res;
+        }
+        List<Chuyen> active = chuyenRepo.findActiveTripsByDriver(currentUser.getMaTK());
+        if (active.isEmpty()) {
+            res.put("dangBan", false);
+            res.put("maChuyen", null);
+            res.put("tieuDe", null);
+            res.put("trangThai", null);
+            return res;
+        }
+        Chuyen c = active.get(0);
+        res.put("dangBan", true);
+        res.put("maChuyen", c.getMaChuyen());
+        res.put("tieuDe", c.getBaoGia().getBaiDang().getTieuDe());
+        res.put("trangThai", c.getTrangThaiChuyen().getTenTT());
+        res.put("thuTu", c.getTrangThaiChuyen().getThuTu());
+        return res;
+    }
+
     public Map<String, Object> getChiTiet(Integer maChuyen, TaiKhoan currentUser) {
         Chuyen chuyen = chuyenRepo.findById(maChuyen)
                 .orElseThrow(() -> new NoSuchElementException("Không tìm thấy chuyến #" + maChuyen));
@@ -56,6 +79,9 @@ public class ChuyenService {
         Integer maTX = chuyen.getBaoGia().getTaiXe().getMaTX();
         if (!currentUser.getMaTK().equals(maTX)) {
             throw new ForbiddenException("Chỉ tài xế phụ trách chuyến này mới được cập nhật trạng thái!");
+        }
+        if (chuyenRepo.hasOtherActiveTrip(maTX, maChuyen)) {
+            throw new RuntimeException("Bạn đang có chuyến hàng khác chưa giao xong, không thể thực hiện song song nhiều chuyến!");
         }
 
         int currentStep = chuyen.getTrangThaiChuyen().getThuTu();

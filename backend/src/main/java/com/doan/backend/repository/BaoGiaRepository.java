@@ -11,6 +11,7 @@ public interface BaoGiaRepository extends JpaRepository<BaoGia, Integer> {
     boolean existsByBaiDang_MaBDAndTaiXe_MaTXAndTrangThai(Integer maBD, Integer maTX, String trangThai);
     List<BaoGia> findByBaiDang_MaBDOrderByGiaBaoAsc(Integer maBD);
     List<BaoGia> findByTaiXe_MaTXOrderByMaBGDesc(Integer maTX);
+    List<BaoGia> findByTaiXe_MaTXAndTrangThai(Integer maTX, String trangThai);
     long countByBaiDang_MaBDAndTrangThai(Integer maBD, String trangThai);
     long countByBaiDang_MaBD(Integer maBD);
     Optional<BaoGia> findTopByBaiDang_MaBDAndTaiXe_MaTXOrderByMaBGDesc(Integer maBD, Integer maTX);

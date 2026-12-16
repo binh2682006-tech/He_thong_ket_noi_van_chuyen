@@ -8,6 +8,7 @@ import { useAuth } from '../context/AuthContext';
 const ROUTES = {
   DUYET_BAI_DANG: '/customer/my-posts',
   BAO_GIA_MOI: '/customer/my-posts',
+  TIN_NHAN_MOI: '/chat',
   CHON_TAI_XE: '/trips',
   CAP_NHAT_CHUYEN: '/trips',
   HOAN_THANH_CHUYEN: '/trips',
