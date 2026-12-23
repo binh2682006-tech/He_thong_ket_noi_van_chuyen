@@ -11,6 +11,12 @@ export default function AdminOperationsPage() {
   const [params, setParams] = useState([]);
   const [report, setReport] = useState(null);
   const [reconcile, setReconcile] = useState([]);
+  const [penalties, setPenalties] = useState(null);
+  const [penaltyTypeFilter, setPenaltyTypeFilter] = useState('');
+  const [penaltySearch, setPenaltySearch] = useState('');
+  const [withdrawals, setWithdrawals] = useState([]);
+  const [withdrawFilter, setWithdrawFilter] = useState('Chờ xử lý');
+  const [withdrawAction, setWithdrawAction] = useState(null);
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
   const [range, setRange] = useState({ tuNgay: '', denNgay: '' });
@@ -29,18 +35,26 @@ export default function AdminOperationsPage() {
   };
 
   const loadAll = async () => {
-    const [a, l, p, r, d] = await Promise.all([
+    const [aRes, lRes, pRes, rRes, dRes, penRes, wRes] = await Promise.allSettled([
       adminApi.getAccounts(),
       adminApi.getAuditLogs(),
       adminApi.getParams(),
       adminApi.getReport(rangeParams()),
       adminApi.getReconciliation(),
+      adminApi.getPenalizedTrips(),
+      adminApi.getWithdrawals(),
     ]);
-    setAccounts(a || []);
-    setLogs(l || []);
-    setParams(p || []);
-    setReport(r);
-    setReconcile(d || []);
+    if (aRes.status === 'fulfilled') setAccounts(aRes.value || []);
+    if (lRes.status === 'fulfilled') setLogs(lRes.value || []);
+    if (pRes.status === 'fulfilled') setParams(pRes.value || []);
+    if (rRes.status === 'fulfilled') setReport(rRes.value);
+    if (dRes.status === 'fulfilled') setReconcile(dRes.value || []);
+    if (penRes.status === 'fulfilled') {
+      setPenalties(penRes.value || null);
+    } else {
+      setPenalties(null);
+    }
+    if (wRes.status === 'fulfilled') setWithdrawals(wRes.value || []);
   };
 
   const reloadReport = async () => {
@@ -124,7 +138,12 @@ export default function AdminOperationsPage() {
       <div className="flex flex-wrap gap-2">
         {[
           { id: 'accounts', label: 'Tài khoản & Nhật ký' },
+          {
+            id: 'withdrawals',
+            label: `Duyệt rút tiền (${withdrawals.filter((w) => w.trangThai === 'Chờ xử lý').length} chờ)`,
+          },
           { id: 'report', label: 'Báo cáo & Xuất Excel/PDF' },
+          { id: 'penalties', label: `Chuyến bị phạt & Hoàn tiền (${penalties?.tongSoVuPhat || 0})` },
           { id: 'reconcile', label: 'Đối soát giao dịch' },
           { id: 'params', label: 'Tham số hệ thống (TS01–TS13)' },
         ].map((t) => (
@@ -206,6 +225,139 @@ export default function AdminOperationsPage() {
         </div>
       )}
 
+      {tab === 'withdrawals' && (() => {
+        const pendingList = withdrawals.filter((w) => w.trangThai === 'Chờ xử lý');
+        const doneList = withdrawals.filter((w) => w.trangThai === 'Hoàn tất');
+        const pendingSum = pendingList.reduce((acc, w) => acc + Number(w.soTien || 0), 0);
+        const doneSum = doneList.reduce((acc, w) => acc + Number(w.soTien || 0), 0);
+        const visibleWithdrawals = [...withdrawals]
+          .filter((w) => (!withdrawFilter ? true : w.trangThai === withdrawFilter))
+          .sort((a, b) => new Date(b.thoiGianYC) - new Date(a.thoiGianYC));
+
+        return (
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <div className="bg-amber-50 border border-amber-200 rounded-xl p-4">
+                <div className="text-xs font-semibold text-amber-800">Lệnh chờ chuyển tiền</div>
+                <div className="text-2xl font-bold text-amber-900 mt-1">{pendingList.length} lệnh</div>
+                <div className="text-xs text-amber-700 mt-0.5">{pendingSum.toLocaleString('vi-VN')} đ</div>
+              </div>
+              <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4">
+                <div className="text-xs font-semibold text-emerald-800">Đã chuyển hoàn tất</div>
+                <div className="text-2xl font-bold text-emerald-900 mt-1">{doneList.length} lệnh</div>
+                <div className="text-xs text-emerald-700 mt-0.5">{doneSum.toLocaleString('vi-VN')} đ</div>
+              </div>
+              <div className="bg-slate-50 border border-slate-200 rounded-xl p-4">
+                <div className="text-xs font-semibold text-slate-600">Tổng yêu cầu rút tiền</div>
+                <div className="text-2xl font-bold text-slate-900 mt-1">{withdrawals.length} lệnh</div>
+                <div className="text-xs text-slate-500 mt-0.5">Từ chối sẽ tự động hoàn lại tiền vào ví tài xế</div>
+              </div>
+            </div>
+
+            <div className="bg-white rounded-xl border p-4 space-y-3 overflow-x-auto">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-semibold text-slate-800">
+                  Danh sách yêu cầu rút tiền của Tài xế ({visibleWithdrawals.length})
+                </h2>
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    { id: 'Chờ xử lý', label: 'Chờ xử lý' },
+                    { id: 'Hoàn tất', label: 'Hoàn tất' },
+                    { id: 'Từ chối', label: 'Từ chối' },
+                    { id: '', label: 'Tất cả' },
+                  ].map((f) => (
+                    <button
+                      key={f.id || 'all'}
+                      onClick={() => setWithdrawFilter(f.id)}
+                      className={`px-3 py-1.5 rounded-lg border text-xs font-semibold ${
+                        withdrawFilter === f.id
+                          ? 'bg-brand text-white border-brand'
+                          : 'bg-white text-slate-700 hover:bg-slate-50'
+                      }`}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <table className="w-full min-w-[780px] text-sm">
+                <thead className="bg-slate-50 text-left">
+                  <tr>
+                    <th className="p-2.5">Mã lệnh</th>
+                    <th className="p-2.5">Tài xế</th>
+                    <th className="p-2.5">Ngân hàng</th>
+                    <th className="p-2.5">Số tài khoản</th>
+                    <th className="p-2.5">Chủ tài khoản</th>
+                    <th className="p-2.5 text-right">Số tiền</th>
+                    <th className="p-2.5">Thời gian YC</th>
+                    <th className="p-2.5">Trạng thái</th>
+                    <th className="p-2.5">Thao tác</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y">
+                  {visibleWithdrawals.length === 0 && (
+                    <tr>
+                      <td colSpan={9} className="p-6 text-center text-slate-400">
+                        Không có yêu cầu rút tiền nào trong mục này.
+                      </td>
+                    </tr>
+                  )}
+                  {visibleWithdrawals.map((w) => (
+                    <tr key={w.maRT}>
+                      <td className="p-2.5 font-semibold">#{w.maRT}</td>
+                      <td className="p-2.5 font-medium">{w.tenTaiXe}</td>
+                      <td className="p-2.5">{w.tenNH}</td>
+                      <td className="p-2.5 font-mono text-xs">{w.soTaiKhoan}</td>
+                      <td className="p-2.5">{w.tenChuTK}</td>
+                      <td className="p-2.5 text-right font-bold text-emerald-700">
+                        {Number(w.soTien).toLocaleString('vi-VN')} đ
+                      </td>
+                      <td className="p-2.5 text-xs text-slate-500">
+                        {w.thoiGianYC ? new Date(w.thoiGianYC).toLocaleString('vi-VN') : '—'}
+                      </td>
+                      <td className="p-2.5">
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-xs font-semibold ${
+                            w.trangThai === 'Hoàn tất'
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : w.trangThai === 'Từ chối'
+                              ? 'bg-red-100 text-red-700'
+                              : 'bg-amber-100 text-amber-800'
+                          }`}
+                        >
+                          {w.trangThai}
+                        </span>
+                      </td>
+                      <td className="p-2.5">
+                        {w.trangThai === 'Chờ xử lý' ? (
+                          <div className="flex gap-1.5">
+                            <button
+                              onClick={() => setWithdrawAction({ item: w, ketQua: 'Hoàn tất' })}
+                              className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
+                            >
+                              Đã chuyển
+                            </button>
+                            <button
+                              onClick={() => setWithdrawAction({ item: w, ketQua: 'Từ chối' })}
+                              className="px-2.5 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-xs font-semibold"
+                            >
+                              Từ chối
+                            </button>
+                          </div>
+                        ) : (
+                          <span className="text-xs text-slate-400">Đã xử lý</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        );
+      })()}
+
       {tab === 'report' && report && (
         <div className="bg-white rounded-xl border p-5 space-y-4">
           <div className="flex flex-wrap items-end gap-2">
@@ -243,6 +395,129 @@ export default function AdminOperationsPage() {
             <div className="p-4 bg-slate-50 rounded-xl"><div>Chuyến hoàn thành</div><div className="text-xl font-bold">{report.tongChuyenHoanThanh}</div></div>
             <div className="p-4 bg-slate-50 rounded-xl"><div>Doanh thu cước</div><div className="text-xl font-bold text-brand-dark">{Number(report.tongDoanhThuCuoc || 0).toLocaleString()} đ</div></div>
             <div className="p-4 bg-slate-50 rounded-xl"><div>Hoa hồng nền tảng</div><div className="text-xl font-bold text-emerald-700">{Number(report.tongHoaHong || 0).toLocaleString()} đ</div></div>
+          </div>
+        </div>
+      )}
+
+      {tab === 'penalties' && !penalties && (
+        <div className="bg-amber-50 border border-amber-200 text-amber-900 rounded-xl p-4 text-sm">
+          Chưa tải được dữ liệu <b>Chuyến bị phạt & Hoàn tiền</b>. Hãy khởi động lại Backend (<code>run-backend.cmd</code>) để kích hoạt API mới rồi tải lại trang.
+        </div>
+      )}
+
+      {tab === 'penalties' && penalties && (
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="bg-white rounded-xl border p-4">
+              <div className="text-xs text-slate-500">Tổng số vụ phạt / hoàn tiền</div>
+              <div className="text-2xl font-bold text-slate-900 mt-1">{penalties.tongSoVuPhat || 0}</div>
+              <div className="text-xs text-slate-500 mt-1">
+                Tổng tiền: <b className="text-red-600">{Number(penalties.tongTienPhatVaHoan || 0).toLocaleString()} đ</b>
+              </div>
+            </div>
+            <div className="bg-white rounded-xl border p-4">
+              <div className="text-xs text-slate-500">Hủy chuyến bị phạt ({penalties.soVuHuyPhat || 0} vụ)</div>
+              <div className="text-xl font-bold text-amber-700 mt-1">{Number(penalties.tongPhiHuy || 0).toLocaleString()} đ</div>
+            </div>
+            <div className="bg-white rounded-xl border p-4">
+              <div className="text-xs text-slate-500">Khiếu nại hoàn / truy thu ({penalties.soVuKhieuNaiHoan || 0} vụ)</div>
+              <div className="text-xl font-bold text-red-700 mt-1">{Number(penalties.tongTienHoanKhieuNai || 0).toLocaleString()} đ</div>
+            </div>
+            <div className="bg-white rounded-xl border p-4">
+              <div className="text-xs text-slate-500">Giao nhanh 1h bị trễ ({penalties.soVuGiaoTre1h || 0} vụ)</div>
+              <div className="text-xl font-bold text-brand-dark mt-1">{Number(penalties.tongPhiGiaoNhanhTre || 0).toLocaleString()} đ</div>
+            </div>
+          </div>
+
+          <div className="bg-white rounded-xl border p-4 space-y-3 overflow-x-auto">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap gap-1.5">
+                {['', 'Hủy chuyến bị phạt', 'Khiếu nại hoàn / truy thu', 'Giao nhanh 1h bị trễ'].map((t) => (
+                  <button
+                    key={t || 'all'}
+                    onClick={() => setPenaltyTypeFilter(t)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${
+                      penaltyTypeFilter === t ? 'bg-slate-800 text-white' : 'bg-slate-100 text-slate-600'
+                    }`}
+                  >
+                    {t || 'Tất cả'}
+                  </button>
+                ))}
+              </div>
+              <input
+                placeholder="Tìm mã chuyến, tài xế, khách hàng..."
+                value={penaltySearch}
+                onChange={(e) => setPenaltySearch(e.target.value)}
+                className="border rounded-lg px-3 py-1.5 text-xs w-64"
+              />
+            </div>
+
+            <table className="w-full min-w-[780px] text-sm">
+              <thead>
+                <tr className="bg-slate-100 text-left">
+                  <th className="p-2.5">Loại phạt</th>
+                  <th className="p-2.5">Chuyến</th>
+                  <th className="p-2.5">Khách hàng / Tài xế</th>
+                  <th className="p-2.5">Số tiền phạt / hoàn</th>
+                  <th className="p-2.5">Chi tiết lý do</th>
+                  <th className="p-2.5">Trạng thái xử lý</th>
+                  <th className="p-2.5">Thời gian</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(penalties.danhSach || [])
+                  .filter((r) => !penaltyTypeFilter || r.loaiPhat === penaltyTypeFilter)
+                  .filter((r) => {
+                    const q = penaltySearch.trim().toLowerCase();
+                    if (!q) return true;
+                    return (
+                      String(r.maChuyen).includes(q) ||
+                      (r.tieuDe || '').toLowerCase().includes(q) ||
+                      (r.tenKH || '').toLowerCase().includes(q) ||
+                      (r.tenTaiXe || '').toLowerCase().includes(q) ||
+                      (r.lyDo || '').toLowerCase().includes(q)
+                    );
+                  })
+                  .map((r) => (
+                    <tr key={r.id} className="border-t hover:bg-slate-50">
+                      <td className="p-2.5">
+                        <span
+                          className={`inline-block px-2 py-0.5 rounded-full text-xs font-semibold ${
+                            r.loaiPhat === 'Khiếu nại hoàn / truy thu'
+                              ? 'bg-red-100 text-red-700'
+                              : r.loaiPhat === 'Giao nhanh 1h bị trễ'
+                              ? 'bg-amber-100 text-amber-800'
+                              : 'bg-slate-200 text-slate-800'
+                          }`}
+                        >
+                          {r.loaiPhat}
+                        </span>
+                      </td>
+                      <td className="p-2.5 text-xs">
+                        <div className="font-semibold">#{r.maChuyen}</div>
+                        <div className="text-slate-500">{r.tieuDe}</div>
+                      </td>
+                      <td className="p-2.5 text-xs">
+                        <div>KH: <b>{r.tenKH}</b></div>
+                        <div>TX: <b>{r.tenTaiXe}</b> ({r.bienSo})</div>
+                      </td>
+                      <td className="p-2.5 font-bold text-red-600">{Number(r.soTienPhat || 0).toLocaleString()} đ</td>
+                      <td className="p-2.5 text-xs text-slate-700 max-w-xs">{r.lyDo}</td>
+                      <td className="p-2.5 text-xs font-medium text-emerald-700">{r.trangThaiXuLy}</td>
+                      <td className="p-2.5 text-xs text-slate-500">
+                        {r.thoiGian ? new Date(r.thoiGian).toLocaleString('vi-VN') : '—'}
+                      </td>
+                    </tr>
+                  ))}
+                {(penalties.danhSach || []).length === 0 && (
+                  <tr>
+                    <td colSpan={7} className="p-6 text-center text-slate-400">
+                      Chưa ghi nhận chuyến nào bị phạt tiền, hoàn tiền khiếu nại hoặc giao trễ 1h.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
           </div>
         </div>
       )}
@@ -320,6 +595,43 @@ export default function AdminOperationsPage() {
           </div>
         </div>
       )}
+
+      <ConfirmModal
+        open={!!withdrawAction}
+        title={
+          withdrawAction?.ketQua === 'Hoàn tất'
+            ? `Xác nhận đã chuyển tiền lệnh #${withdrawAction?.item?.maRT}?`
+            : `Từ chối lệnh rút tiền #${withdrawAction?.item?.maRT}?`
+        }
+        description={
+          withdrawAction
+            ? withdrawAction.ketQua === 'Hoàn tất'
+              ? `Xác nhận đã chuyển ${Number(withdrawAction.item.soTien).toLocaleString('vi-VN')} đ tới ${withdrawAction.item.tenNH} - STK ${withdrawAction.item.soTaiKhoan} (${withdrawAction.item.tenChuTK})?`
+              : `Từ chối lệnh rút ${Number(withdrawAction.item.soTien).toLocaleString('vi-VN')} đ của ${withdrawAction.item.tenTaiXe}? Hệ thống sẽ tự động hoàn lại tiền vào ví tài xế.`
+            : ''
+        }
+        confirmLabel={withdrawAction?.ketQua === 'Hoàn tất' ? 'Xác nhận đã chuyển' : 'Từ chối & Hoàn ví'}
+        danger={withdrawAction?.ketQua === 'Từ chối'}
+        onConfirm={async () => {
+          const act = withdrawAction;
+          setWithdrawAction(null);
+          if (!act) return;
+          setErr('');
+          setMsg('');
+          try {
+            await adminApi.processWithdrawal(act.item.maRT, act.ketQua);
+            setMsg(
+              act.ketQua === 'Hoàn tất'
+                ? `Đã duyệt chuyển tiền lệnh rút #${act.item.maRT} (${Number(act.item.soTien).toLocaleString('vi-VN')} đ).`
+                : `Đã từ chối lệnh rút #${act.item.maRT} và hoàn tiền vào ví tài xế.`,
+            );
+            await loadAll();
+          } catch (error) {
+            setErr(error.response?.data?.message || 'Lỗi xử lý lệnh rút tiền');
+          }
+        }}
+        onCancel={() => setWithdrawAction(null)}
+      />
 
       <ConfirmModal
         open={!!unlockAcc}

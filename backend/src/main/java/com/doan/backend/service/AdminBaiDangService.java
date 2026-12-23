@@ -2,8 +2,10 @@ package com.doan.backend.service;
 
 import com.doan.backend.dto.DuyetRequest;
 import com.doan.backend.entity.BaiDang;
+import com.doan.backend.entity.BaoGia;
 import com.doan.backend.entity.TaiKhoan;
 import com.doan.backend.repository.BaiDangRepository;
+import com.doan.backend.repository.BaoGiaRepository;
 import com.doan.backend.repository.TaiKhoanRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -19,6 +21,7 @@ public class AdminBaiDangService {
     private final BaiDangService baiDangService;
     private final NhatKyService nhatKyService;
     private final ThongBaoService thongBaoService;
+    private final BaoGiaRepository baoGiaRepo;
 
     public List<Map<String, Object>> getDanhSachBaiDang(String trangThai) {
         List<BaiDang> list = (trangThai == null || trangThai.isBlank())
@@ -35,16 +38,20 @@ public class AdminBaiDangService {
     public Map<String, Object> duyetBaiDang(Integer maBD, TaiKhoan admin, DuyetRequest req) {
         BaiDang bd = baiDangRepo.findById(maBD)
                 .orElseThrow(() -> new NoSuchElementException("Không tìm thấy bài đăng #" + maBD));
-        if (!"Chờ duyệt".equals(bd.getTrangThai())) {
-            throw new RuntimeException("Chỉ được duyệt bài đăng đang ở trạng thái Chờ duyệt (hiện tại: " + bd.getTrangThai() + ")");
+        // Hậu kiểm (Post-moderation): Admin xử lý được bài đang "Chờ duyệt" hoặc đang "Đã duyệt" (chưa chốt tài xế).
+        if (!"Chờ duyệt".equals(bd.getTrangThai()) && !"Đã duyệt".equals(bd.getTrangThai())) {
+            throw new RuntimeException("Chỉ được duyệt/gỡ bài đăng đang ở trạng thái Chờ duyệt hoặc Đã duyệt (hiện tại: " + bd.getTrangThai() + ")");
         }
 
-        String ketQua = req.getKetQua().trim();
+        String ketQua = req.getKetQua() == null ? "" : req.getKetQua().trim();
         if (!"Đã duyệt".equals(ketQua) && !"Từ chối".equals(ketQua)) {
             throw new RuntimeException("Kết quả phải là 'Đã duyệt' hoặc 'Từ chối'!");
         }
-        if ("Từ chối".equals(ketQua) && (req.getLyDoTuChoi() == null || req.getLyDoTuChoi().isBlank())) {
-            throw new RuntimeException("Bắt buộc nhập lý do từ chối bài đăng!");
+        if ("Từ chối".equals(ketQua)) {
+            String lyDo = req.getLyDoTuChoi() == null ? "" : req.getLyDoTuChoi().trim();
+            if (lyDo.length() < 5) {
+                throw new RuntimeException("Bắt buộc nhập lý do từ chối/gỡ bài đăng (tối thiểu 5 ký tự)!");
+            }
         }
 
         TaiKhoan managedAdmin = taiKhoanRepo.findById(admin.getMaTK()).orElseThrow();
@@ -54,14 +61,26 @@ public class AdminBaiDangService {
 
         BaiDang saved = baiDangRepo.save(bd);
 
-        String action = "Đã duyệt".equals(ketQua) ? "DUYET_BAI_DANG" : "TU_CHOI_BAI_DANG";
-        nhatKyService.ghiNhatKy(admin.getMaTK(), action, "BAIDANG", String.valueOf(maBD),
-                "Đã duyệt".equals(ketQua) ? "Duyệt bài đăng #" + maBD : "Từ chối bài đăng #" + maBD + ": " + bd.getLyDoTuChoi());
-
-        String tbMsg = "Đã duyệt".equals(ketQua)
-                ? "Bài đăng '" + bd.getTieuDe() + "' đã được duyệt và hiển thị lên bản tin."
-                : "Bài đăng '" + bd.getTieuDe() + "' bị từ chối. Lý do: " + bd.getLyDoTuChoi();
-        thongBaoService.guiThongBao(bd.getKhachHang().getMaTK(), action, tbMsg);
+        if ("Từ chối".equals(ketQua)) {
+            // Gỡ bài vi phạm: làm hết hiệu lực toàn bộ báo giá còn lại và thông báo cho các bên liên quan.
+            for (BaoGia bg : baoGiaRepo.findByBaiDang_MaBDOrderByGiaBaoAsc(maBD)) {
+                if ("Còn hiệu lực".equals(bg.getTrangThai())) {
+                    bg.setTrangThai("Hết hạn");
+                    baoGiaRepo.save(bg);
+                    thongBaoService.guiThongBao(bg.getTaiXe().getMaTX(), "BAO_GIA_HET_HAN",
+                            "Bài đăng #" + maBD + " đã bị gỡ khỏi bản tin. Lý do: " + bd.getLyDoTuChoi());
+                }
+            }
+            nhatKyService.ghiNhatKy(admin.getMaTK(), "GO_BAI_VI_PHAM", "BAIDANG", String.valueOf(maBD),
+                    "Gỡ bài đăng #" + maBD + " (từ chối): " + bd.getLyDoTuChoi());
+            thongBaoService.guiThongBao(bd.getKhachHang().getMaTK(), "TU_CHOI_BAI_DANG",
+                    "Bài đăng '" + bd.getTieuDe() + "' bị gỡ khỏi bản tin. Lý do: " + bd.getLyDoTuChoi());
+        } else {
+            nhatKyService.ghiNhatKy(admin.getMaTK(), "DUYET_BAI_DANG", "BAIDANG", String.valueOf(maBD),
+                    "Duyệt bài đăng #" + maBD);
+            thongBaoService.guiThongBao(bd.getKhachHang().getMaTK(), "DUYET_BAI_DANG",
+                    "Bài đăng '" + bd.getTieuDe() + "' đã được duyệt và hiển thị lên bản tin.");
+        }
 
         return baiDangService.toBaiDangDto(saved);
     }

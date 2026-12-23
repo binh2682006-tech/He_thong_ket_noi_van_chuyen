@@ -272,4 +272,112 @@ public class AdminSystemService {
             throw new RuntimeException("Lỗi xuất file PDF: " + e.getMessage());
         }
     }
+
+    public Map<String, Object> thongKeChuyenBiPhat() {
+        List<Map<String, Object>> rows = new ArrayList<>();
+        BigDecimal tongPhiHuy = BigDecimal.ZERO;
+        BigDecimal tongHoanKhieuNai = BigDecimal.ZERO;
+        BigDecimal tongPhiGiaoTre = BigDecimal.ZERO;
+        int soVuHuy = 0;
+        int soVuKhieuNai = 0;
+        int soVuGiaoTre = 0;
+
+        // 1. Các chuyến bị hủy có phát sinh phí phạt hủy
+        for (HuyChuyen hc : huyChuyenRepo.findAll()) {
+            BigDecimal phi = hc.getPhiHuy() != null ? hc.getPhiHuy() : BigDecimal.ZERO;
+            if (phi.compareTo(BigDecimal.ZERO) > 0) {
+                Chuyen ch = hc.getChuyen();
+                BaiDang bd = ch.getBaoGia().getBaiDang();
+                soVuHuy++;
+                tongPhiHuy = tongPhiHuy.add(phi);
+                Map<String, Object> item = new LinkedHashMap<>();
+                item.put("id", "HUY-" + ch.getMaChuyen());
+                item.put("loaiPhat", "Hủy chuyến bị phạt");
+                item.put("maChuyen", ch.getMaChuyen());
+                item.put("tieuDe", bd.getTieuDe());
+                item.put("tenKH", bd.getKhachHang().getHoTen());
+                item.put("tenTaiXe", ch.getBaoGia().getTaiXe().getTaiKhoan().getHoTen());
+                item.put("bienSo", ch.getBaoGia().getXe().getBienSo());
+                item.put("soTienPhat", phi);
+                item.put("lyDo", "Người hủy: " + hc.getNguoiHuy().getHoTen() + " — " + hc.getLyDo());
+                item.put("trangThaiXuLy", "Đã bù phí hủy vào ví tài xế");
+                item.put("thoiGian", hc.getThoiGianHuy());
+                rows.add(item);
+            }
+        }
+
+        // 2. Các chuyến có khiếu nại được Admin chấp nhận hoàn tiền / truy thu ví tài xế
+        for (KhieuNai kn : khieuNaiRepo.findAll()) {
+            BigDecimal hoan = kn.getSoTienHoan() != null ? kn.getSoTienHoan() : BigDecimal.ZERO;
+            if ("Chấp nhận".equals(kn.getKetQua()) && hoan.compareTo(BigDecimal.ZERO) > 0) {
+                Chuyen ch = kn.getChuyen();
+                BaiDang bd = ch.getBaoGia().getBaiDang();
+                soVuKhieuNai++;
+                tongHoanKhieuNai = tongHoanKhieuNai.add(hoan);
+                Map<String, Object> item = new LinkedHashMap<>();
+                item.put("id", "KN-" + kn.getMaKN());
+                item.put("loaiPhat", "Khiếu nại hoàn / truy thu");
+                item.put("maChuyen", ch.getMaChuyen());
+                item.put("tieuDe", bd.getTieuDe());
+                item.put("tenKH", bd.getKhachHang().getHoTen());
+                item.put("tenTaiXe", ch.getBaoGia().getTaiXe().getTaiKhoan().getHoTen());
+                item.put("bienSo", ch.getBaoGia().getXe().getBienSo());
+                item.put("soTienPhat", hoan);
+                item.put("lyDo", kn.getLoaiKhieuNai().getTenLoaiKN() + ": " + (kn.getGhiChuXL() != null ? kn.getGhiChuXL() : kn.getNoiDung()));
+                item.put("trangThaiXuLy", "Đã hoàn khách / khấu trừ tài xế");
+                item.put("thoiGian", kn.getThoiGianXL() != null ? kn.getThoiGianXL() : kn.getThoiGianGui());
+                rows.add(item);
+            }
+        }
+
+        // 3. Các chuyến Giao nhanh 1h giao trễ quá 60 phút
+        for (Chuyen ch : chuyenRepo.findAll()) {
+            BaiDang bd = ch.getBaoGia().getBaiDang();
+            if (Boolean.TRUE.equals(bd.getGiaoNhanh())
+                    && ch.getThoiGianBatDau() != null
+                    && ch.getTgGiaoThucTe() != null
+                    && ch.getTgGiaoThucTe().isAfter(ch.getThoiGianBatDau().plusHours(1))) {
+                BigDecimal phiNhanh = bd.getPhiDichVuThem() != null ? bd.getPhiDichVuThem() : BigDecimal.ZERO;
+                soVuGiaoTre++;
+                tongPhiGiaoTre = tongPhiGiaoTre.add(phiNhanh);
+                Map<String, Object> item = new LinkedHashMap<>();
+                item.put("id", "TRE-" + ch.getMaChuyen());
+                item.put("loaiPhat", "Giao nhanh 1h bị trễ");
+                item.put("maChuyen", ch.getMaChuyen());
+                item.put("tieuDe", bd.getTieuDe());
+                item.put("tenKH", bd.getKhachHang().getHoTen());
+                item.put("tenTaiXe", ch.getBaoGia().getTaiXe().getTaiKhoan().getHoTen());
+                item.put("bienSo", ch.getBaoGia().getXe().getBienSo());
+                item.put("soTienPhat", phiNhanh);
+                item.put("lyDo", "Bắt đầu: " + ch.getThoiGianBatDau().toLocalTime().withNano(0)
+                        + " → Giao thực tế: " + ch.getTgGiaoThucTe().toLocalTime().withNano(0) + " (vượt 60 phút)");
+                item.put("trangThaiXuLy", Integer.valueOf(5).equals(ch.getTrangThaiChuyen().getThuTu())
+                        ? "Đã tự động hoàn phí giao nhanh"
+                        : "Chờ hoàn thành để khấu trừ phí giao nhanh");
+                item.put("thoiGian", ch.getTgGiaoThucTe());
+                rows.add(item);
+            }
+        }
+
+        rows.sort((a, b) -> {
+            LocalDateTime ta = (LocalDateTime) a.get("thoiGian");
+            LocalDateTime tb = (LocalDateTime) b.get("thoiGian");
+            if (ta == null && tb == null) return 0;
+            if (ta == null) return 1;
+            if (tb == null) return -1;
+            return tb.compareTo(ta);
+        });
+
+        Map<String, Object> res = new LinkedHashMap<>();
+        res.put("tongSoVuPhat", rows.size());
+        res.put("soVuHuyPhat", soVuHuy);
+        res.put("soVuKhieuNaiHoan", soVuKhieuNai);
+        res.put("soVuGiaoTre1h", soVuGiaoTre);
+        res.put("tongPhiHuy", tongPhiHuy);
+        res.put("tongTienHoanKhieuNai", tongHoanKhieuNai);
+        res.put("tongPhiGiaoNhanhTre", tongPhiGiaoTre);
+        res.put("tongTienPhatVaHoan", tongPhiHuy.add(tongHoanKhieuNai).add(tongPhiGiaoTre));
+        res.put("danhSach", rows);
+        return res;
+    }
 }

@@ -49,4 +49,13 @@ public class AdminTaiXeController {
         TaiKhoan admin = requireAdmin(request);
         return ResponseEntity.ok(adminTaiXeService.duyetHoSo(maTX, admin, req));
     }
+
+    @PatchMapping("/giay-to/{maGT}/duyet")
+    public ResponseEntity<Map<String, Object>> duyetGiayTo(
+            @PathVariable Integer maGT,
+            @Valid @RequestBody DuyetRequest req,
+            HttpServletRequest request) {
+        TaiKhoan admin = requireAdmin(request);
+        return ResponseEntity.ok(adminTaiXeService.duyetGiayTo(maGT, admin, req));
+    }
 }

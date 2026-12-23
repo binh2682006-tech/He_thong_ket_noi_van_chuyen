@@ -107,4 +107,10 @@ public class AdminSystemController {
         requireAdmin(request);
         return ResponseEntity.ok(adminSystemService.doiSoatGiaoDich());
     }
+
+    @GetMapping("/chuyen-bi-phat")
+    public ResponseEntity<Map<String, Object>> penalizedTrips(HttpServletRequest request) {
+        requireAdmin(request);
+        return ResponseEntity.ok(adminSystemService.thongKeChuyenBiPhat());
+    }
 }

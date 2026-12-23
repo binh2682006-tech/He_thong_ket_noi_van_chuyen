@@ -44,7 +44,15 @@ function FitBounds({ points }) {
   return null;
 }
 
-function AddressSearch({ label, value, onSelect }) {
+export function AddressSearch({
+  label,
+  value,
+  onSelect,
+  onTextChange,
+  onBlur,
+  biasCoord,
+  inputClassName = 'w-full border rounded-lg px-3 py-2 text-sm',
+}) {
   const [query, setQuery] = useState(value || '');
   const [results, setResults] = useState([]);
   const [open, setOpen] = useState(false);
@@ -57,19 +65,20 @@ function AddressSearch({ label, value, onSelect }) {
 
   const handleChange = (text) => {
     setQuery(text);
+    onTextChange?.(text);
     clearTimeout(timer.current);
-    if (text.trim().length < 3) {
+    if (text.trim().length < 2) {
       setResults([]);
       setOpen(false);
       return;
     }
     timer.current = setTimeout(async () => {
       setLoading(true);
-      const found = await searchAddress(text);
+      const found = await searchAddress(text, 6, biasCoord);
       setResults(found);
-      setOpen(true);
+      setOpen(found.length > 0);
       setLoading(false);
-    }, 400);
+    }, 500);
   };
 
   return (
@@ -78,25 +87,30 @@ function AddressSearch({ label, value, onSelect }) {
         value={query}
         onChange={(e) => handleChange(e.target.value)}
         onFocus={() => results.length > 0 && setOpen(true)}
-        onBlur={() => setTimeout(() => setOpen(false), 150)}
+        onBlur={() => {
+          setTimeout(() => setOpen(false), 150);
+          onBlur?.();
+        }}
         placeholder={label}
-        className="w-full border rounded-lg px-3 py-2 text-sm"
+        className={inputClassName}
       />
       {loading && <span className="absolute right-3 top-2.5 text-xs text-slate-400">...</span>}
       {open && results.length > 0 && (
-        <ul className="absolute z-[1000] left-0 right-0 mt-1 bg-white border rounded-lg shadow-lg max-h-52 overflow-y-auto text-sm">
+        <ul className="absolute z-[1000] left-0 right-0 mt-1 bg-white border border-slate-200 rounded-xl shadow-lg max-h-60 overflow-y-auto divide-y divide-slate-100 text-sm">
           {results.map((r, idx) => (
             <li key={`${r.lat}-${r.lng}-${idx}`}>
               <button
                 type="button"
-                className="w-full text-left px-3 py-2 hover:bg-slate-100"
-                onClick={() => {
+                className="w-full text-left px-3 py-2 hover:bg-emerald-50/70 transition"
+                onMouseDown={(e) => {
+                  e.preventDefault();
                   onSelect(r);
                   setQuery(r.label);
                   setOpen(false);
                 }}
               >
-                {r.label}
+                <div className="font-semibold text-slate-800 text-xs truncate">{r.title || r.label}</div>
+                {r.subtitle && <div className="text-[11px] text-slate-500 truncate mt-0.5">{r.subtitle}</div>}
               </button>
             </li>
           ))}
@@ -166,13 +180,15 @@ export default function RoutePickerMap({
       {showSearch && (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
           <AddressSearch
-            label="Tìm điểm lấy hàng (hoặc gõ tay)"
+            label="Tìm điểm lấy hàng (hỗ trợ Q1, P., không dấu...)"
             value={diemLay}
+            biasCoord={p2 || defaultCenter}
             onSelect={(item) => pickSuggestion('pickup', item)}
           />
           <AddressSearch
-            label="Tìm điểm giao hàng (hoặc gõ tay)"
+            label="Tìm điểm giao hàng (hỗ trợ Q1, P., không dấu...)"
             value={diemGiao}
+            biasCoord={p1 || defaultCenter}
             onSelect={(item) => pickSuggestion('dropoff', item)}
           />
         </div>
@@ -232,7 +248,7 @@ export default function RoutePickerMap({
         )}
         <MapContainer center={p1 || defaultCenter} zoom={12} style={{ height: '100%', width: '100%' }}>
           <TileLayer
-            attribution="&copy; OpenStreetMap"
+            attribution='&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors'
             url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
           />
           <ClickHandler mode={mode} onPick={pickPoint} />

@@ -76,7 +76,7 @@ public class BaiDang {
 
     @Builder.Default
     @Column(name = "TrangThai", nullable = false, length = 30)
-    private String trangThai = "Chờ duyệt";
+    private String trangThai = "Đã duyệt";
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "NguoiDuyet")
@@ -88,4 +88,18 @@ public class BaiDang {
     @Builder.Default
     @Column(name = "NgayDang", nullable = false)
     private LocalDateTime ngayDang = LocalDateTime.now();
+
+    @Builder.Default
+    @Column(name = "DaGoiYTangGia", nullable = false, columnDefinition = "BIT(1) DEFAULT 0")
+    private Boolean daGoiYTangGia = false;
+
+    @Column(name = "ThoiGianGoiYTangGia")
+    private LocalDateTime thoiGianGoiYTangGia;
+
+    @Column(name = "ThoiGianDayDon")
+    private LocalDateTime thoiGianDayDon;
+
+    @Builder.Default
+    @Column(name = "SoLanTangGia", nullable = false, columnDefinition = "INT DEFAULT 0")
+    private Integer soLanTangGia = 0;
 }

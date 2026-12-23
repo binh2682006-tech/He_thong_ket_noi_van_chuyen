@@ -47,13 +47,49 @@ public class ViService {
         Optional<GiaoDich> optGd = giaoDichRepo.findTopByChuyen_MaChuyenOrderByThoiGianDesc(maChuyen);
         if (optGd.isEmpty()) return;
         GiaoDich gd = optGd.get();
+        BigDecimal hoan = (soTienHoan != null) ? soTienHoan : BigDecimal.ZERO;
+
+        // Trường hợp chuyến đã hoàn thành & đã giải ngân trước đó (Bước 5), nay Admin duyệt hoàn tiền khiếu nại -> truy thu trừ ví tài xế
+        if ("Đã giải ngân".equals(gd.getTrangThai())) {
+            if (hoan.compareTo(BigDecimal.ZERO) <= 0) {
+                return;
+            }
+            if (hoan.compareTo(gd.getSoTien()) > 0) {
+                throw new RuntimeException("Số tiền hoàn vượt quá tổng tiền giao dịch!");
+            }
+            Chuyen chuyen = chuyenRepo.findById(maChuyen).orElseThrow();
+            Integer maTX = chuyen.getBaoGia().getTaiXe().getMaTX();
+            Vi vi = getOrCreateVi(maTX);
+            BigDecimal newBalance = vi.getSoDu().subtract(hoan);
+            vi.setSoDu(newBalance);
+            viRepo.save(vi);
+
+            LoaiGdVi loaiTruyThu = loaiGdViRepo.findByTenLoaiGD("Phạt / Truy thu khiếu nại")
+                    .orElseGet(() -> loaiGdViRepo.save(new LoaiGdVi(null, "Phạt / Truy thu khiếu nại", -1)));
+            gdViRepo.save(GiaoDichVi.builder()
+                    .vi(vi)
+                    .chuyen(chuyen)
+                    .loaiGdVi(loaiTruyThu)
+                    .soTien(hoan)
+                    .soDuSau(newBalance)
+                    .noiDung("Truy thu hoàn tiền khiếu nại Chuyến #" + maChuyen + " (-" + hoan + "đ)")
+                    .thoiGian(LocalDateTime.now())
+                    .build());
+
+            gd.setTrangThai("Đã hoàn tiền");
+            giaoDichRepo.save(gd);
+
+            thongBaoService.guiThongBao(maTX, "TRUY_THU_VI",
+                    "Ví của bạn bị trừ -" + hoan + "đ để hoàn tiền khiếu nại cho Chuyến #" + maChuyen);
+            return;
+        }
+
         if (!"Đang giữ trung gian".equals(gd.getTrangThai())) {
             return;
         }
 
         Chuyen chuyen = chuyenRepo.findById(maChuyen).orElseThrow();
         BigDecimal tongTien = gd.getSoTien();
-        BigDecimal hoan = (soTienHoan != null) ? soTienHoan : BigDecimal.ZERO;
         BigDecimal phanConLai = tongTien.subtract(hoan);
         if (phanConLai.compareTo(BigDecimal.ZERO) < 0) {
             throw new RuntimeException("Số tiền hoàn vượt quá tổng tiền giao dịch!");

@@ -36,7 +36,7 @@ class DataSeederTest {
         assertEquals(5, loaiXeRepo.count());
         assertEquals(5, loaiHangRepo.count());
         assertEquals(5, trangThaiChuyenRepo.count());
-        assertEquals(13, thamSoRepo.count());
+        assertEquals(17, thamSoRepo.count());
         assertTrue(nhomRepo.count() >= 3);
         assertTrue(taiKhoanRepo.existsByEmail("khach@demo.com"));
         assertTrue(taiKhoanRepo.existsByEmail("taixe@demo.com"));

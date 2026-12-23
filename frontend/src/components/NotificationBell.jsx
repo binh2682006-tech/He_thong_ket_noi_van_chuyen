@@ -6,6 +6,9 @@ import { useAuth } from '../context/AuthContext';
 
 // Trang đích theo loại sự kiện của thông báo.
 const ROUTES = {
+  HO_SO_TAI_XE_CHO_DUYET: '/admin/moderation',
+  DUYET_TAI_XE: '/driver/profile',
+  TU_CHOI_TAI_XE: '/driver/profile',
   DUYET_BAI_DANG: '/customer/my-posts',
   BAO_GIA_MOI: '/customer/my-posts',
   TIN_NHAN_MOI: '/chat',
@@ -14,7 +17,9 @@ const ROUTES = {
   HOAN_THANH_CHUYEN: '/trips',
   HUY_CHUYEN: '/trips',
   KHIEU_NAI: '/disputes',
+  KHIEU_NAI_MOI: '/disputes',
   XU_LY_KHIEU_NAI: '/disputes',
+  KET_QUA_KHIEU_NAI: '/disputes',
 };
 
 export default function NotificationBell() {
@@ -71,7 +76,16 @@ export default function NotificationBell() {
   };
 
   const targetOf = (tb) => {
-    if (tb.loaiSuKien === 'THANH_TOAN' || tb.loaiSuKien === 'GIAI_NGAN' || tb.loaiSuKien === 'RUT_TIEN') {
+    if (
+      tb.loaiSuKien === 'THANH_TOAN' ||
+      tb.loaiSuKien === 'GIAI_NGAN' ||
+      tb.loaiSuKien === 'GIAI_NGAN_VI' ||
+      tb.loaiSuKien === 'PHI_HUY' ||
+      tb.loaiSuKien === 'TRUY_THU_VI' ||
+      tb.loaiSuKien === 'PHAT_GIAO_TRE' ||
+      tb.loaiSuKien === 'HOAN_TIEN_GIAO_TRE' ||
+      tb.loaiSuKien === 'RUT_TIEN'
+    ) {
       return user?.maNhom === 2 ? '/driver/wallet' : '/customer/escrow';
     }
     return ROUTES[tb.loaiSuKien] || null;

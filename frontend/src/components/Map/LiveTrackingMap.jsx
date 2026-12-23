@@ -68,7 +68,10 @@ export default function LiveTrackingMap({ maChuyen, active }) {
         zoom={13}
         style={{ height: '100%', width: '100%' }}
       >
-        <TileLayer attribution="&copy; OpenStreetMap" url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+        <TileLayer
+          attribution='&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors'
+          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+        />
         <FitBounds points={points} />
         {p1 && (
           <Marker position={p1} icon={pickupIcon}>

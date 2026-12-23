@@ -16,6 +16,8 @@ public interface DanhGiaRepository extends JpaRepository<DanhGia, Integer> {
     @Query("SELECT COALESCE(AVG(d.soSao), 0) FROM DanhGia d WHERE d.nguoiDuocDG.maTK = :maTK")
     Double findAvgRatingByUser(@Param("maTK") Integer maTK);
 
+    long countByNguoiDuocDG_MaTK(Integer maTK);
+
     @Transactional
     void deleteByChuyen_MaChuyen(Integer maChuyen);
 }

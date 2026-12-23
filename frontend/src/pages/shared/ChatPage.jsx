@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { tinNhanApi } from '../../api/tinNhanApi';
 import { baiDangApi } from '../../api/baiDangApi';
@@ -23,6 +23,19 @@ const QUOTE_STYLE = {
   'Rút lại': 'bg-red-100 text-red-700',
 };
 
+const OFFER_STATUS_STYLE = {
+  'Đang chờ': 'bg-amber-100 text-amber-800',
+  'Đã chấp nhận': 'bg-emerald-100 text-emerald-800',
+  'Đã từ chối': 'bg-red-100 text-red-700',
+  'Đã thay thế': 'bg-slate-200 text-slate-600',
+};
+
+const priceSig = (list) =>
+  (list || [])
+    .filter((m) => m.loaiTinNhan && m.loaiTinNhan.startsWith('PRICE_'))
+    .map((m) => `${m.maTN}:${m.trangThaiDeXuat || ''}`)
+    .join('|');
+
 export default function ChatPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -41,6 +54,12 @@ export default function ChatPage() {
   const [cardErr, setCardErr] = useState('');
   const [choosing, setChoosing] = useState(false);
   const [openChoose, setOpenChoose] = useState(false);
+  const [openOffer, setOpenOffer] = useState(false);
+  const [offerForm, setOfferForm] = useState({ giaMoi: '', ghiChu: '' });
+  const [offerErr, setOfferErr] = useState('');
+  const [sendingOffer, setSendingOffer] = useState(false);
+  const [respondingId, setRespondingId] = useState(null);
+  const sigRef = useRef(null);
 
   const activeConv = active
     ? conversations.find((c) => c.maBD === active.maBD && c.doiTacId === active.doiTacId)
@@ -52,11 +71,15 @@ export default function ChatPage() {
 
   useEffect(() => {
     if (!active) return;
+    sigRef.current = null;
+    setOpenOffer(false);
+    setOfferErr('');
     const load = () => {
       tinNhanApi
         .getMessages(active)
         .then((res) => {
-          setMessages(res || []);
+          const list = res || [];
+          setMessages(list);
           setConversations((prev) =>
             prev.map((c) =>
               c.maBD === active.maBD && c.doiTacId === active.doiTacId && (c.maBG || null) === (active.maBG || null)
@@ -65,6 +88,18 @@ export default function ChatPage() {
             )
           );
           window.dispatchEvent(new Event('chat-unread-changed'));
+          // Polling 3s: khi đối phương phản hồi thẻ đề xuất giá -> tự cập nhật báo giá đầu khung chat
+          const sig = priceSig(list);
+          if (sigRef.current !== null && sigRef.current !== sig && active.maBG) {
+            baoGiaApi
+              .listByPost(active.maBD)
+              .then((quotes) => {
+                const found = (quotes || []).find((q) => q.maBG === Number(active.maBG));
+                if (found) setQuoteInfo(found);
+              })
+              .catch(() => {});
+          }
+          sigRef.current = sig;
         })
         .catch(() => {});
     };
@@ -105,6 +140,37 @@ export default function ChatPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active?.maBD, active?.maBG, activeConv?.maBG, user?.maTK, user?.maNhom]);
 
+  const refreshMessages = async () => {
+    if (!active) return;
+    const [updated, convs] = await Promise.all([
+      tinNhanApi.getMessages(active),
+      tinNhanApi.getConversations(),
+    ]);
+    const list = updated || [];
+    setMessages(list);
+    setConversations(convs || []);
+    sigRef.current = priceSig(list);
+  };
+
+  const refreshQuotes = async () => {
+    if (!active?.maBD) return;
+    try {
+      const quotes = await baoGiaApi.listByPost(active.maBD);
+      const list = quotes || [];
+      const bgId = active.maBG || activeConv?.maBG;
+      let mine = bgId ? list.find((q) => q.maBG === Number(bgId)) : null;
+      if (!mine && user?.maNhom === 2) mine = list.find((q) => q.maTX === user.maTK) || null;
+      if (!mine && user?.maNhom === 1) {
+        mine = list.find((q) => q.maTX === active.doiTacId)
+          || list.find((q) => q.trangThai === 'Được chọn')
+          || null;
+      }
+      setQuoteInfo(mine);
+    } catch {
+      // ignore
+    }
+  };
+
   const handleSend = async (e) => {
     e.preventDefault();
     if (!text.trim() || !active) return;
@@ -115,12 +181,58 @@ export default function ChatPage() {
       noiDung: text.trim(),
     });
     setText('');
-    const [updated, convs] = await Promise.all([
-      tinNhanApi.getMessages(active),
-      tinNhanApi.getConversations(),
-    ]);
-    setMessages(updated || []);
-    setConversations(convs || []);
+    await refreshMessages();
+  };
+
+  const handlePropose = async (e) => {
+    e.preventDefault();
+    if (!quoteInfo || !active) return;
+    setOfferErr('');
+    const gia = Number(offerForm.giaMoi);
+    if (!Number.isFinite(gia) || gia <= 0) {
+      setOfferErr('Vui lòng nhập giá đề xuất hợp lệ');
+      return;
+    }
+    if (gia === Number(quoteInfo.giaBao)) {
+      setOfferErr('Giá đề xuất phải khác giá hiện tại');
+      return;
+    }
+    if (postInfo?.giaMin && (gia < Number(postInfo.giaMin) || (postInfo.giaMax && gia > Number(postInfo.giaMax)))) {
+      setOfferErr(`Giá phải nằm trong khung hợp lệ ${formatVND(postInfo.giaMin)} – ${formatVND(postInfo.giaMax)}`);
+      return;
+    }
+    setSendingOffer(true);
+    try {
+      await tinNhanApi.proposePrice({
+        maBD: active.maBD,
+        maBG: quoteInfo.maBG,
+        maNguoiNhan: active.doiTacId,
+        giaMoi: gia,
+        ghiChu: offerForm.ghiChu.trim(),
+      });
+      setOfferForm({ giaMoi: '', ghiChu: '' });
+      setOpenOffer(false);
+      await refreshMessages();
+      await refreshQuotes();
+    } catch (error) {
+      setOfferErr(error.response?.data?.message || 'Không gửi được đề xuất giá');
+    } finally {
+      setSendingOffer(false);
+    }
+  };
+
+  const handleRespondOffer = async (m, hanhDong) => {
+    setCardErr('');
+    setRespondingId(m.maTN);
+    try {
+      await tinNhanApi.respondPriceOffer(m.maTN, hanhDong);
+      await refreshMessages();
+      await refreshQuotes();
+    } catch (error) {
+      setCardErr(error.response?.data?.message || 'Không phản hồi được đề xuất giá');
+    } finally {
+      setRespondingId(null);
+    }
   };
 
   const handleChoose = async () => {
@@ -239,6 +351,19 @@ export default function ChatPage() {
                         </button>
                       )
                     )}
+                    {postInfo?.trangThai === 'Đã duyệt' && quoteInfo?.trangThai === 'Còn hiệu lực' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOpenOffer((v) => !v);
+                          setOfferErr('');
+                          setOfferForm({ giaMoi: '', ghiChu: '' });
+                        }}
+                        className="px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-xs font-semibold"
+                      >
+                        {openOffer ? 'Đóng điều chỉnh giá' : 'Điều chỉnh giá'}
+                      </button>
+                    )}
                     <Link to={`/quotes?maBD=${active.maBD}`} className="px-3 py-1.5 bg-white border border-slate-200 text-slate-700 rounded-lg text-xs font-semibold">
                       Xem báo giá đơn
                     </Link>
@@ -248,6 +373,41 @@ export default function ChatPage() {
                       </Link>
                     )}
                   </div>
+                  {openOffer && postInfo?.trangThai === 'Đã duyệt' && quoteInfo?.trangThai === 'Còn hiệu lực' && (
+                    <form onSubmit={handlePropose} className="rounded-xl border border-amber-300 bg-amber-50 p-3 space-y-2">
+                      <div className="text-xs text-slate-700">
+                        Giá hiện tại: <b>{formatVND(quoteInfo.giaBao)}</b>
+                        {postInfo?.giaMin && postInfo?.giaMax ? (
+                          <> • Khung hợp lệ: <b>{formatVND(postInfo.giaMin)} – {formatVND(postInfo.giaMax)}</b></>
+                        ) : null}
+                      </div>
+                      {offerErr && <div className="text-xs text-red-600">{offerErr}</div>}
+                      <input
+                        required
+                        type="number"
+                        min="1000"
+                        step="1000"
+                        placeholder="Giá đề xuất mới (đ)"
+                        value={offerForm.giaMoi}
+                        onChange={(e) => setOfferForm({ ...offerForm, giaMoi: e.target.value })}
+                        className="w-full border rounded-lg px-3 py-2 text-sm bg-white"
+                      />
+                      <input
+                        placeholder="Ghi chú lý do (VD: Hỗ trợ thêm phí bốc xếp lên lầu 2)"
+                        value={offerForm.ghiChu}
+                        onChange={(e) => setOfferForm({ ...offerForm, ghiChu: e.target.value })}
+                        className="w-full border rounded-lg px-3 py-2 text-sm bg-white"
+                      />
+                      <div className="flex gap-2">
+                        <button type="button" onClick={() => setOpenOffer(false)} className="px-3 py-1.5 border rounded-lg text-xs font-semibold bg-white">
+                          Hủy
+                        </button>
+                        <button type="submit" disabled={sendingOffer} className="px-3 py-1.5 bg-brand hover:bg-brand-dark text-white rounded-lg text-xs font-semibold disabled:opacity-50">
+                          {sendingOffer ? 'Đang gửi...' : 'Gửi đề xuất vào chat'}
+                        </button>
+                      </div>
+                    </form>
+                  )}
                 </div>
               )}
             </div>
@@ -256,6 +416,63 @@ export default function ChatPage() {
           <div className="flex-1 p-4 overflow-y-auto space-y-2">
             {messages.map((m) => {
               const isMe = m.maNguoiGui === user?.maTK;
+              if (m.loaiTinNhan === 'PRICE_OFFER') {
+                const canRespond = m.trangThaiDeXuat === 'Đang chờ' && m.maNguoiNhan === user?.maTK;
+                return (
+                  <div key={m.maTN} className={`flex ${isMe ? 'justify-end' : 'justify-start'}`}>
+                    <div className="max-w-xs w-full px-3 py-2.5 rounded-xl text-sm bg-amber-50 border border-amber-300 text-slate-800 space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-semibold uppercase tracking-wide text-amber-700">
+                          Đề xuất điều chỉnh giá
+                        </span>
+                        <span className={`text-[10px] px-2 py-0.5 rounded-full font-semibold ${OFFER_STATUS_STYLE[m.trangThaiDeXuat] || 'bg-slate-100 text-slate-600'}`}>
+                          {m.trangThaiDeXuat}
+                        </span>
+                      </div>
+                      <div className="text-lg font-bold text-brand-dark">{formatVND(m.giaDeXuat)}</div>
+                      <div className="text-xs text-slate-600 break-words">{m.noiDung}</div>
+                      <div className="text-[11px] text-slate-400">
+                        {m.tenNguoiGui} • {formatDateTime(m.thoiGian)}
+                      </div>
+                      {canRespond && (
+                        <div className="flex gap-2 pt-1">
+                          <button
+                            type="button"
+                            disabled={respondingId === m.maTN}
+                            onClick={() => handleRespondOffer(m, 'ACCEPT')}
+                            className="flex-1 px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold disabled:opacity-50"
+                          >
+                            {respondingId === m.maTN ? 'Đang xử lý...' : 'Chấp nhận giá này'}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={respondingId === m.maTN}
+                            onClick={() => handleRespondOffer(m, 'REJECT')}
+                            className="flex-1 px-2.5 py-1.5 bg-red-100 hover:bg-red-200 text-red-700 rounded-lg text-xs font-semibold disabled:opacity-50"
+                          >
+                            Từ chối
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              }
+              if (m.loaiTinNhan === 'PRICE_ACCEPTED' || m.loaiTinNhan === 'PRICE_REJECTED') {
+                return (
+                  <div key={m.maTN} className="flex justify-center">
+                    <div
+                      className={`max-w-md px-3 py-2 rounded-xl text-xs text-center ${
+                        m.loaiTinNhan === 'PRICE_ACCEPTED'
+                          ? 'bg-emerald-50 border border-emerald-200 text-emerald-800'
+                          : 'bg-red-50 border border-red-200 text-red-700'
+                      }`}
+                    >
+                      {m.noiDung}
+                    </div>
+                  </div>
+                );
+              }
               return (
                 <div key={m.maTN} className={`flex ${isMe ? 'justify-end' : 'justify-start'}`}>
                   <div className={`max-w-xs px-3 py-2 rounded-xl text-sm ${isMe ? 'bg-brand text-white' : 'bg-slate-100 text-slate-800'}`}>

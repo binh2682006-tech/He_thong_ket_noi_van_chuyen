@@ -35,6 +35,15 @@ public class DanhGiaKhieuNaiController {
         return ResponseEntity.ok(danhGiaService.getDanhGiaCuaUser(maTK));
     }
 
+    @GetMapping("/admin/danh-gia")
+    public ResponseEntity<List<Map<String, Object>>> getAllRatings(HttpServletRequest request) {
+        TaiKhoan user = (TaiKhoan) request.getAttribute("currentUser");
+        if (!Integer.valueOf(3).equals(user.getNhomNguoiDung().getMaNhom())) {
+            throw new ForbiddenException("Chỉ Admin mới có quyền xem toàn bộ đánh giá hệ thống!");
+        }
+        return ResponseEntity.ok(danhGiaService.getTatCaDanhGia());
+    }
+
     @PostMapping("/khieu-nai")
     public ResponseEntity<Map<String, Object>> createDispute(HttpServletRequest request,
                                                              @Valid @RequestBody KhieuNaiRequest req) {

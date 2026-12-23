@@ -1,7 +1,12 @@
 // Tiện ích bản đồ: đổi tọa độ <-> địa chỉ và tính khoảng cách.
-// Dùng OpenStreetMap Nominatim (miễn phí) và OSRM (định tuyến) khi có mạng.
+// Dùng Photon (Komoot) ưu tiên gợi ý thông minh tiếng Việt + Nominatim (OpenStreetMap) dự phòng + OSRM định tuyến.
+const PHOTON_BASE = 'https://photon.komoot.io';
 const NOMINATIM_BASE = 'https://nominatim.openstreetmap.org';
 const OSRM_BASE = 'https://router.project-osrm.org';
+const DEFAULT_BIAS = [10.7769, 106.7009]; // TP.HCM làm tâm ưu tiên tìm kiếm gần
+
+const searchCache = new Map();
+const reverseCache = new Map();
 
 export function parseCoord(str) {
   if (!str || !str.includes(',')) return null;
@@ -13,8 +18,28 @@ export function formatCoord(lat, lng) {
   return `${Number(lat).toFixed(6)},${Number(lng).toFixed(6)}`;
 }
 
+// Chuẩn hóa các từ viết tắt địa chỉ phổ biến ở Việt Nam trước khi tìm kiếm.
+export function normalizeVietnameseAddress(raw) {
+  let s = (raw || '').trim();
+  if (!s) return '';
+  s = s
+    .replace(/\bQ\.?\s*(\d{1,2})\b/gi, 'Quận $1')
+    .replace(/\bP\.?\s*(\d{1,2})\b/gi, 'Phường $1')
+    .replace(/\bP\.\s*([^\d,]+)/gi, 'Phường $1')
+    .replace(/\bĐ\.\s*/gi, 'Đường ')
+    .replace(/\bTP\.?\s*HCM\b/gi, 'Thành phố Hồ Chí Minh')
+    .replace(/\bHCM\b/gi, 'Thành phố Hồ Chí Minh')
+    .replace(/\bTP\.?\s*HN\b/gi, 'Hà Nội')
+    .replace(/\bHN\b/gi, 'Hà Nội')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return s;
+}
+
 // Tọa độ -> địa chỉ (Reverse Geocoding). Trả về chuỗi rỗng nếu lỗi.
 export async function reverseGeocode(lat, lng) {
+  const key = `${Number(lat).toFixed(5)},${Number(lng).toFixed(5)}`;
+  if (reverseCache.has(key)) return reverseCache.get(key);
   try {
     const url =
       `${NOMINATIM_BASE}/reverse?format=jsonv2&lat=${lat}&lon=${lng}` +
@@ -22,31 +47,103 @@ export async function reverseGeocode(lat, lng) {
     const res = await fetch(url, { headers: { Accept: 'application/json' } });
     if (!res.ok) return '';
     const data = await res.json();
-    return data?.display_name || '';
+    const label = data?.display_name || '';
+    if (label) reverseCache.set(key, label);
+    return label;
   } catch {
     return '';
   }
 }
 
-// Gõ địa chỉ -> danh sách gợi ý (Forward Geocoding), giới hạn trong Việt Nam.
-export async function searchAddress(query, limit = 5) {
-  const q = (query || '').trim();
-  if (q.length < 3) return [];
+function formatPhotonFeature(f) {
+  const p = f?.properties || {};
+  const [lng, lat] = f?.geometry?.coordinates || [];
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+
+  const streetPart = [p.housenumber, p.street].filter(Boolean).join(' ').trim();
+  const title = p.name || streetPart || p.district || p.city || 'Vị trí trên bản đồ';
+  const subParts = [
+    p.name && streetPart ? streetPart : '',
+    p.locality || p.suburb || '',
+    p.district && p.district !== title ? p.district : '',
+    p.city && p.city !== title ? p.city : '',
+    p.state && p.state !== p.city ? p.state : '',
+  ].filter(Boolean);
+  const subtitle = [...new Set(subParts)].join(', ');
+  const label = subtitle ? `${title}, ${subtitle}` : title;
+  return { label, title, subtitle, lat: Number(lat), lng: Number(lng) };
+}
+
+function formatNominatimItem(item) {
+  const full = item.display_name || '';
+  const parts = full.split(',').map((s) => s.trim()).filter(Boolean);
+  const title = parts[0] || full;
+  const subtitle = parts.slice(1, 5).join(', ');
+  return {
+    label: full,
+    title,
+    subtitle,
+    lat: Number(item.lat),
+    lng: Number(item.lon),
+  };
+}
+
+// Gõ địa chỉ -> danh sách gợi ý thông minh (Photon ưu tiên theo vị trí + chuẩn hóa viết tắt VN + Nominatim dự phòng).
+export async function searchAddress(query, limit = 6, biasCoord = null) {
+  const normalized = normalizeVietnameseAddress(query);
+  if (normalized.length < 2) return [];
+
+  const bias = Array.isArray(biasCoord) && biasCoord.length === 2 ? biasCoord : DEFAULT_BIAS;
+  const cacheKey = `${normalized.toLowerCase()}|${limit}|${bias[0].toFixed(2)},${bias[1].toFixed(2)}`;
+  if (searchCache.has(cacheKey)) return searchCache.get(cacheKey);
+
+  let results = [];
+
+  // 1. Thử Photon (chịu lỗi gõ không dấu, tìm theo tên địa danh/đường nhanh và ưu tiên quanh biasCoord)
   try {
-    const url =
-      `${NOMINATIM_BASE}/search?format=jsonv2&q=${encodeURIComponent(q)}` +
-      `&countrycodes=vn&accept-language=vi&limit=${limit}`;
-    const res = await fetch(url, { headers: { Accept: 'application/json' } });
-    if (!res.ok) return [];
-    const data = await res.json();
-    return (data || []).map((item) => ({
-      label: item.display_name,
-      lat: Number(item.lat),
-      lng: Number(item.lon),
-    }));
+    const pUrl =
+      `${PHOTON_BASE}/api/?q=${encodeURIComponent(normalized)}` +
+      `&limit=${limit}&lat=${bias[0]}&lon=${bias[1]}&bbox=102.1,8.1,109.5,23.4`;
+    const pRes = await fetch(pUrl, { headers: { Accept: 'application/json' } });
+    if (pRes.ok) {
+      const pData = await pRes.json();
+      results = (pData?.features || [])
+        .map(formatPhotonFeature)
+        .filter((x) => x && x.lat >= 8 && x.lat <= 24 && x.lng >= 102 && x.lng <= 110);
+    }
   } catch {
-    return [];
+    // fall through to Nominatim
   }
+
+  // 2. Dự phòng Nominatim khi Photon không trả kết quả
+  if (results.length === 0) {
+    try {
+      const nUrl =
+        `${NOMINATIM_BASE}/search?format=jsonv2&q=${encodeURIComponent(normalized)}` +
+        `&countrycodes=vn&accept-language=vi&limit=${limit}`;
+      const nRes = await fetch(nUrl, { headers: { Accept: 'application/json' } });
+      if (nRes.ok) {
+        const nData = await nRes.json();
+        results = (nData || []).map(formatNominatimItem);
+      }
+    } catch {
+      results = [];
+    }
+  }
+
+  // Khử trùng lắp theo nhãn + tọa độ gần nhau
+  const dedup = [];
+  const seen = new Set();
+  for (const r of results) {
+    const k = `${r.title.toLowerCase()}|${r.lat.toFixed(4)},${r.lng.toFixed(4)}`;
+    if (!seen.has(k)) {
+      seen.add(k);
+      dedup.push(r);
+    }
+  }
+
+  if (dedup.length > 0) searchCache.set(cacheKey, dedup);
+  return dedup;
 }
 
 // Khoảng cách Haversine (km).

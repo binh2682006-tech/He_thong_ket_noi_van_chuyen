@@ -48,6 +48,7 @@ class AdminBaiDangTest {
         LoaiXe lx = loaiXeRepo.findByTenLoaiXe("Xe máy").orElseThrow();
         String tgLay = LocalDateTime.now().plusDays(1).withNano(0).toString();
 
+        // Tạo đơn hợp lệ -> tự động lên bản tin ngay ("Đã duyệt"), không còn "Chờ duyệt"
         MvcResult res1 = mockMvc.perform(post("/api/bai-dang")
                         .header("Authorization", "Bearer " + khachToken)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -55,6 +56,7 @@ class AdminBaiDangTest {
                                 {"maLoaiHang":%d,"maLoaiXe":%d,"tieuDe":"Đơn duyệt test","diemLay":"Q1","diemGiao":"Q3","khoiLuongKg":10,"thoiGianLay":"%s","giaMongMuon":80000,"nguoiNhan":"Anh C","sdtNguoiNhan":"0911223344"}
                                 """.formatted(lh.getMaLoaiHang(), lx.getMaLoaiXe(), tgLay)))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.trangThai").value("Đã duyệt"))
                 .andReturn();
         Matcher m1 = Pattern.compile("\"maBD\"\\s*:\\s*(\\d+)").matcher(res1.getResponse().getContentAsString());
         assertTrue(m1.find());
@@ -67,28 +69,29 @@ class AdminBaiDangTest {
                                 {"maLoaiHang":%d,"maLoaiXe":%d,"tieuDe":"Đơn hủy test","diemLay":"Q2","diemGiao":"Q4","khoiLuongKg":15,"thoiGianLay":"%s","giaMongMuon":90000,"nguoiNhan":"Anh D","sdtNguoiNhan":"0911223355"}
                                 """.formatted(lh.getMaLoaiHang(), lx.getMaLoaiXe(), tgLay)))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.trangThai").value("Đã duyệt"))
                 .andReturn();
         Matcher m2 = Pattern.compile("\"maBD\"\\s*:\\s*(\\d+)").matcher(res2.getResponse().getContentAsString());
         assertTrue(m2.find());
         int maBD2 = Integer.parseInt(m2.group(1));
 
         try {
-            // Reject without reason -> 400
+            // Gỡ bài (Từ chối) không có lý do -> 400
             mockMvc.perform(patch("/api/admin/bai-dang/" + maBD1 + "/duyet")
                             .header("Authorization", "Bearer " + adminToken)
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("{\"ketQua\":\"Từ chối\",\"lyDoTuChoi\":\"\"}"))
                     .andExpect(status().isBadRequest());
 
-            // Approve -> 200
+            // Gỡ bài vi phạm trên bài đang "Đã duyệt" (có lý do hợp lệ) -> 200, chuyển "Từ chối"
             mockMvc.perform(patch("/api/admin/bai-dang/" + maBD1 + "/duyet")
                             .header("Authorization", "Bearer " + adminToken)
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"ketQua\":\"Đã duyệt\"}"))
+                            .content("{\"ketQua\":\"Từ chối\",\"lyDoTuChoi\":\"Nội dung bài đăng vi phạm quy định\"}"))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.trangThai").value("Đã duyệt"));
+                    .andExpect(jsonPath("$.trangThai").value("Từ chối"));
 
-            // Cancel post 2, then admin tries to approve -> 400
+            // Khách hủy bài 2 -> "Đã hủy"; Admin thử gỡ/duyệt bài đã hủy -> 400
             mockMvc.perform(patch("/api/bai-dang/" + maBD2 + "/huy")
                             .header("Authorization", "Bearer " + khachToken))
                     .andExpect(status().isOk());
@@ -96,7 +99,7 @@ class AdminBaiDangTest {
             mockMvc.perform(patch("/api/admin/bai-dang/" + maBD2 + "/duyet")
                             .header("Authorization", "Bearer " + adminToken)
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"ketQua\":\"Đã duyệt\"}"))
+                            .content("{\"ketQua\":\"Từ chối\",\"lyDoTuChoi\":\"Thử gỡ bài đã hủy\"}"))
                     .andExpect(status().isBadRequest());
         } finally {
             anhRepo.deleteByBaiDang_MaBD(maBD1);

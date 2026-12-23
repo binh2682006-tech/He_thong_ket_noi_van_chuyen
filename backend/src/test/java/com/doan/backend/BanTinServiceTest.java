@@ -33,6 +33,7 @@ class BanTinServiceTest {
     @Autowired private LoaiXeRepository loaiXeRepo;
     @Autowired private LoaiHangRepository loaiHangRepo;
     @Autowired private BaiDangRepository baiDangRepo;
+    @Autowired private GiayToRepository giayToRepo;
     @Autowired private PhienDangNhapRepository phienRepo;
     @Autowired private OtpRepository otpRepo;
 
@@ -46,6 +47,7 @@ class BanTinServiceTest {
         if (postSmallId != null) { baiDangRepo.deleteById(postSmallId); postSmallId = null; }
         if (postHeavyId != null) { baiDangRepo.deleteById(postHeavyId); postHeavyId = null; }
         taiKhoanRepo.findBySdtOrEmail(smallDriverSdt, smallDriverEmail).ifPresent(tk -> {
+            giayToRepo.deleteByTaiXe_MaTX(tk.getMaTK());
             xeRepo.deleteByTaiXe_MaTX(tk.getMaTK());
             taiXeRepo.findById(tk.getMaTK()).ifPresent(taiXeRepo::delete);
             otpRepo.deleteByTaiKhoan_MaTK(tk.getMaTK());
@@ -92,13 +94,17 @@ class BanTinServiceTest {
                 .build());
         LoaiXe xeMay = loaiXeRepo.findByTenLoaiXe("Xe máy").orElseThrow();
         LoaiXe xeTaiNho = loaiXeRepo.findByTenLoaiXe("Xe tải nhỏ").orElseThrow();
-        xeRepo.save(Xe.builder()
+        Xe smallXe = xeRepo.save(Xe.builder()
                 .bienSo("59Z1-99111")
                 .taiXe(smallTx)
                 .loaiXe(xeMay)
                 .taiTrongKg(new BigDecimal("30"))
                 .hanBaoHiem(LocalDate.now().plusYears(1))
                 .build());
+        giayToRepo.save(GiayTo.builder().taiXe(smallTx).xe(smallXe).loaiGT("Cà-vẹt xe")
+                .duongDan("/uploads/drivers/demo-cavet-51C88401.png").trangThai("Đã duyệt").build());
+        giayToRepo.save(GiayTo.builder().taiXe(smallTx).xe(smallXe).loaiGT("Bảo hiểm")
+                .duongDan("/uploads/drivers/demo-baohiem-51C88401.png").trangThai("Đã duyệt").build());
 
         // Create 2 approved posts: 20kg (giaoNhanh=true) and 500kg (giaoNhanh=false)
         TaiKhoan khach = taiKhoanRepo.findBySdtOrEmail("khach@demo.com", "khach@demo.com").orElseThrow();

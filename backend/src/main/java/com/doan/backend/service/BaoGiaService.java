@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.*;
 
@@ -19,7 +20,11 @@ public class BaoGiaService {
     private final BaiDangRepository baiDangRepo;
     private final TaiXeRepository taiXeRepo;
     private final XeRepository xeRepo;
+    private final TaiXeService taiXeService;
+    private final GiayToRepository giayToRepo;
     private final ChuyenRepository chuyenRepo;
+    private final HuyChuyenRepository huyChuyenRepo;
+    private final DanhGiaRepository danhGiaRepo;
     private final TrangThaiChuyenRepository trangThaiRepo;
     private final LichSuTrangThaiRepository lichSuRepo;
     private final ThamSoService thamSoService;
@@ -74,6 +79,33 @@ public class BaoGiaService {
         if (!xe.getTaiXe().getMaTX().equals(tx.getMaTX())) {
             throw new ForbiddenException("Phương tiện này không thuộc sở hữu của bạn!");
         }
+        LocalDate today = LocalDate.now();
+        if (tx.getNgayHetHanGPLX() == null || !tx.getNgayHetHanGPLX().isAfter(today)) {
+            throw new RuntimeException("GPLX của bạn đã hết hạn (" + tx.getNgayHetHanGPLX() + "). Vui lòng gia hạn và cập nhật hồ sơ!");
+        }
+        if (xe.getHanBaoHiem() == null || !xe.getHanBaoHiem().isAfter(today)) {
+            throw new RuntimeException("Bảo hiểm của xe " + xe.getBienSo() + " đã hết hạn (" + xe.getHanBaoHiem() + "). Vui lòng gia hạn bảo hiểm!");
+        }
+        boolean isMotorbike = "Xe máy".equalsIgnoreCase(xe.getLoaiXe().getTenLoaiXe());
+        if (!isMotorbike && (xe.getHanDangKiem() == null || !xe.getHanDangKiem().isAfter(today))) {
+            throw new RuntimeException("Đăng kiểm của xe " + xe.getBienSo() + " đã hết hạn (" + xe.getHanDangKiem() + "). Vui lòng cập nhật đăng kiểm!");
+        }
+        if (!xe.getLoaiXe().getMaLoaiXe().equals(bd.getLoaiXe().getMaLoaiXe())) {
+            throw new RuntimeException("Đơn hàng yêu cầu loại xe \"" + bd.getLoaiXe().getTenLoaiXe()
+                    + "\", không thể báo giá bằng xe \"" + xe.getLoaiXe().getTenLoaiXe() + "\" (" + xe.getBienSo() + ")!");
+        }
+        if (Boolean.TRUE.equals(bd.getGiaoNhanh()) && !isMotorbike) {
+            throw new RuntimeException("Đơn Giao nhanh 1h chỉ cho phép dùng phương tiện Xe máy để báo giá!");
+        }
+        List<String> thieuGiayTo = taiXeService.getGiayToThieuDaDuyet(xe);
+        if (!thieuGiayTo.isEmpty()) {
+            throw new RuntimeException("Phương tiện " + xe.getBienSo()
+                    + " chưa đủ giấy tờ được duyệt (" + String.join(", ", thieuGiayTo)
+                    + "), chưa được phép đưa vào hoạt động!");
+        }
+        if (giayToRepo.existsByXe_BienSoAndTrangThaiIn(xe.getBienSo(), List.of("Chờ duyệt", "Từ chối"))) {
+            throw new RuntimeException("Phương tiện " + xe.getBienSo() + " đang có giấy tờ chưa được duyệt hoặc bị từ chối, chưa thể dùng để báo giá!");
+        }
         if (xe.getTaiTrongKg().compareTo(bd.getKhoiLuongKg()) < 0) {
             throw new RuntimeException("Tải trọng xe (" + xe.getTaiTrongKg() + "kg) nhỏ hơn khối lượng hàng (" + bd.getKhoiLuongKg() + "kg)!");
         }
@@ -81,6 +113,9 @@ public class BaoGiaService {
                 bd.getKhoiLuongKg(), bd.getGiaoNhanh(), bd.getPhiDichVuThem(), giaBao);
         if (!tgGiao.isAfter(tgLay)) {
             throw new RuntimeException("Thời gian giao dự kiến phải sau thời gian lấy dự kiến!");
+        }
+        if (Boolean.TRUE.equals(bd.getGiaoNhanh()) && tgGiao.isAfter(tgLay.plusHours(1))) {
+            throw new RuntimeException("Đơn Giao nhanh 1h yêu cầu thời gian giao dự kiến không quá 60 phút kể từ thời gian lấy!");
         }
 
         int gioHieuLuc = thamSoService.getInt("TS09");
@@ -134,8 +169,11 @@ public class BaoGiaService {
             m.put("maKH", bd.getKhachHang().getMaTK());
             m.put("tenKH", bd.getKhachHang().getHoTen());
             m.put("sdtKH", bd.getKhachHang().getSdt());
-            m.put("maChuyen", chuyenRepo.findByBaoGia_MaBG(bg.getMaBG())
-                    .map(Chuyen::getMaChuyen).orElse(null));
+            Optional<Chuyen> optChuyen = chuyenRepo.findByBaoGia_MaBG(bg.getMaBG());
+            Integer maChuyen = optChuyen.map(Chuyen::getMaChuyen).orElse(null);
+            m.put("maChuyen", maChuyen);
+            m.put("thuTuChuyen", optChuyen.map(c -> c.getTrangThaiChuyen().getThuTu()).orElse(null));
+            m.put("daHuyChuyen", maChuyen != null && huyChuyenRepo.existsById(maChuyen));
             res.add(m);
         }
         return res;
@@ -238,7 +276,12 @@ public class BaoGiaService {
         m.put("hieuLucDen", bg.getHieuLucDen());
         m.put("ghiChu", bg.getGhiChu());
         m.put("trangThai", bg.getTrangThai());
-        m.put("taiXeDangBan", chuyenRepo.hasActiveTrip(bg.getTaiXe().getMaTX()));
+        Integer maTX = bg.getTaiXe().getMaTX();
+        Double avgRating = danhGiaRepo.findAvgRatingByUser(maTX);
+        long totalRatings = danhGiaRepo.countByNguoiDuocDG_MaTK(maTX);
+        m.put("diemDanhGia", avgRating != null ? Math.round(avgRating * 10.0) / 10.0 : 0.0);
+        m.put("soLuotDanhGia", totalRatings);
+        m.put("taiXeDangBan", chuyenRepo.hasActiveTrip(maTX));
         return m;
     }
 }

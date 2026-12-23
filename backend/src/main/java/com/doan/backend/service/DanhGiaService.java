@@ -59,6 +59,7 @@ public class DanhGiaService {
         return toDto(saved);
     }
 
+    @Transactional(readOnly = true)
     public Map<String, Object> getDanhGiaCuaUser(Integer maTK) {
         Double avg = danhGiaRepo.findAvgRatingByUser(maTK);
         List<Map<String, Object>> list = danhGiaRepo.findByNguoiDuocDG_MaTKOrderByThoiGianDesc(maTK)
@@ -73,12 +74,26 @@ public class DanhGiaService {
         return res;
     }
 
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> getTatCaDanhGia() {
+        return danhGiaRepo.findAll().stream()
+                .sorted(Comparator.comparing(DanhGia::getThoiGian, Comparator.nullsLast(Comparator.reverseOrder())))
+                .map(this::toDto)
+                .toList();
+    }
+
     private Map<String, Object> toDto(DanhGia dg) {
+        BaiDang bd = dg.getChuyen().getBaoGia().getBaiDang();
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("maDG", dg.getMaDG());
         m.put("maChuyen", dg.getChuyen().getMaChuyen());
+        m.put("tieuDe", bd.getTieuDe());
+        m.put("diemLay", bd.getDiemLay());
+        m.put("diemGiao", bd.getDiemGiao());
         m.put("nguoiDanhGia", dg.getNguoiDanhGia().getHoTen());
+        m.put("vaiTroNguoiDG", dg.getNguoiDanhGia().getNhomNguoiDung().getTenNhom());
         m.put("nguoiDuocDG", dg.getNguoiDuocDG().getHoTen());
+        m.put("vaiTroNguoiDuocDG", dg.getNguoiDuocDG().getNhomNguoiDung().getTenNhom());
         m.put("soSao", dg.getSoSao());
         m.put("nhanXet", dg.getNhanXet());
         m.put("thoiGian", dg.getThoiGian());

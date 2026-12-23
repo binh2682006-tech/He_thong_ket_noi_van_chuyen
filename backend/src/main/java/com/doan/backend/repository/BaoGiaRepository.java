@@ -9,6 +9,7 @@ import java.util.Optional;
 
 public interface BaoGiaRepository extends JpaRepository<BaoGia, Integer> {
     boolean existsByBaiDang_MaBDAndTaiXe_MaTXAndTrangThai(Integer maBD, Integer maTX, String trangThai);
+    boolean existsByXe_BienSo(String bienSo);
     List<BaoGia> findByBaiDang_MaBDOrderByGiaBaoAsc(Integer maBD);
     List<BaoGia> findByTaiXe_MaTXOrderByMaBGDesc(Integer maTX);
     List<BaoGia> findByTaiXe_MaTXAndTrangThai(Integer maTX, String trangThai);

@@ -1,11 +1,26 @@
 # Environment variables
 .env
 
-# Node
+# Node / Build outputs
 node_modules/
+frontend/dist/
+backend/target/
+*.log
 
-# IDE / OS
+# Runtime uploads (keep demo driver document images)
+/uploads/
+backend/uploads/deliveries/
+backend/uploads/posts/
+backend/uploads/disputes/
+backend/uploads/avatars/
+backend/uploads/misc/
+backend/uploads/drivers/*
+!backend/uploads/drivers/demo-*.png
+
+# Local IDE / Tooling / Member zip bundles
 .idea/
+.freebuff/
 *.iml
 .DS_Store
 Thumbs.db
+thông tin/Goi_chia_code_5_thanh_vien/*.zip

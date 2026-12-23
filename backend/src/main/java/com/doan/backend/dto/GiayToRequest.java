@@ -12,4 +12,7 @@ public class GiayToRequest {
 
     @NotBlank(message = "Vui lòng cung cấp đường dẫn tệp giấy tờ")
     private String duongDan;
+
+    /** Khi nộp kèm nhiều ảnh trong cùng Form 1 / Form 2 để tránh spam thông báo Admin. */
+    private Boolean boQuaThongBao;
 }

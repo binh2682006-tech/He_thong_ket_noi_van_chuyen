@@ -80,7 +80,11 @@ export default function AppShell({ headerExtra }) {
     navigate('/login');
   };
 
-  const grouped = menus.reduce((acc, item) => {
+  const visibleMenus = (menus || []).filter(
+    (item) => !(user?.maNhom === 1 && item.url === '/quotes'),
+  );
+
+  const grouped = visibleMenus.reduce((acc, item) => {
     const g = item.nhom || 'Chức năng';
     if (!acc[g]) acc[g] = [];
     acc[g].push(item);
@@ -198,7 +202,7 @@ export default function AppShell({ headerExtra }) {
 
       {/* Mobile Bottom Tab Bar */}
       <nav className="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 flex justify-around py-2 z-30">
-        {menus.slice(0, 5).map((item) => (
+        {visibleMenus.slice(0, 5).map((item) => (
           <NavLink
             key={item.maCN}
             to={item.url}

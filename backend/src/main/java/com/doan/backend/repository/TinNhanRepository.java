@@ -32,6 +32,9 @@ public interface TinNhanRepository extends JpaRepository<TinNhan, Integer> {
 
     long countByNguoiNhan_MaTKAndDaDocFalse(Integer maNguoiNhan);
 
+    List<TinNhan> findByBaoGia_MaBGAndLoaiTinNhanAndTrangThaiDeXuat(
+            Integer maBG, String loaiTinNhan, String trangThaiDeXuat);
+
     @Query("""
             SELECT COUNT(t) FROM TinNhan t
             WHERE t.baiDang.maBD = :maBD

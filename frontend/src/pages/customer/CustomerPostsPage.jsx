@@ -1,33 +1,35 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { baiDangApi } from '../../api/baiDangApi';
 import { profileApi } from '../../api/profileApi';
-import RoutePickerMap from '../../components/Map/RoutePickerMap';
+import RoutePickerMap, { AddressSearch } from '../../components/Map/RoutePickerMap';
 import { fieldErrorsFrom, isPhone, isValidName, normalizeSpaces } from '../../utils/validators';
-import { formatCoord, searchAddress } from '../../utils/geocoding';
+import { formatCoord, parseCoord, searchAddress } from '../../utils/geocoding';
 import { estimatePrice, formatVND, suggestVehicleForWeight } from '../../utils/pricing';
 
 export default function CustomerPostsPage() {
+  const location = useLocation();
+  const draft = location.state?.draft || null;
   const [loaiHangs, setLoaiHangs] = useState([]);
   const [loaiXes, setLoaiXes] = useState([]);
   const [routeInfo, setRouteInfo] = useState(null);
   const [form, setForm] = useState({
-    maLoaiHang: '',
-    maLoaiXe: '',
-    tieuDe: '',
-    diemLay: '',
-    diemGiao: '',
-    toaDoLay: '10.7769,106.7009',
-    toaDoGiao: '10.7327,106.7218',
-    khoiLuongKg: '',
-    kichThuoc: '',
+    maLoaiHang: draft?.maLoaiHang ? String(draft.maLoaiHang) : '',
+    maLoaiXe: draft?.maLoaiXe ? String(draft.maLoaiXe) : '',
+    tieuDe: draft?.tieuDe || '',
+    diemLay: draft?.diemLay || '',
+    diemGiao: draft?.diemGiao || '',
+    toaDoLay: draft?.toaDoLay || '10.7769,106.7009',
+    toaDoGiao: draft?.toaDoGiao || '10.7327,106.7218',
+    khoiLuongKg: draft?.khoiLuongKg ?? '',
+    kichThuoc: draft?.kichThuoc || '',
     thoiGianLay: '',
-    giaMongMuon: '',
-    giaoNhanh: false,
-    phiDichVuThem: 0,
-    nguoiNhan: '',
-    sdtNguoiNhan: '',
-    ghiChu: '',
+    giaMongMuon: draft?.giaMongMuon ?? '',
+    giaoNhanh: !!draft?.giaoNhanh,
+    phiDichVuThem: draft?.phiDichVuThem ?? 0,
+    nguoiNhan: draft?.nguoiNhan || '',
+    sdtNguoiNhan: draft?.sdtNguoiNhan || '',
+    ghiChu: draft?.ghiChu || '',
     danhSachAnh: [],
   });
   const [msg, setMsg] = useState('');
@@ -92,9 +94,15 @@ export default function CustomerPostsPage() {
         errors.giaMongMuon = `Giá phải nằm trong khung hợp lệ ${formatVND(priceInfo.giaMin)} – ${formatVND(priceInfo.giaMax)}`;
       }
     }
-    if (form.giaoNhanh && form.phiDichVuThem) {
-      const phi = Number(form.phiDichVuThem);
-      if (!Number.isFinite(phi) || phi < 0) errors.phiDichVuThem = 'Phí giao nhanh không được âm';
+    if (form.giaoNhanh) {
+      if (!isMotorbikeSelected) {
+        errors.phiDichVuThem = 'Giao nhanh 1h chỉ áp dụng cho Xe máy';
+      } else {
+        const phi = Number(form.phiDichVuThem);
+        if (!Number.isFinite(phi) || phi < 10000) {
+          errors.phiDichVuThem = 'Phí giao nhanh 1h tối thiểu 10.000 đ';
+        }
+      }
     }
     if (!form.thoiGianLay) {
       errors.thoiGianLay = 'Vui lòng chọn thời gian lấy hàng';
@@ -132,7 +140,7 @@ export default function CustomerPostsPage() {
         giaMongMuon: form.giaMongMuon ? Number(form.giaMongMuon) : null,
         phiDichVuThem: form.giaoNhanh ? Number(form.phiDichVuThem || 0) : 0,
       });
-      setMsg('Tạo bài đăng thành công (đang chờ Admin duyệt).');
+      setMsg('Đăng đơn thành công! Đơn hàng đã hiển thị ngay trên Bản tin để tài xế báo giá.');
       setFieldErrors({});
       setForm((f) => ({
         ...f,
@@ -166,6 +174,13 @@ export default function CustomerPostsPage() {
   const minThoiGianLay = new Date(Date.now() + 5 * 60 * 1000).toISOString().slice(0, 16);
 
   const selectedLoaiXe = loaiXes.find((x) => String(x.maLoaiXe) === String(form.maLoaiXe));
+  const isMotorbikeSelected = (selectedLoaiXe?.tenLoaiXe || '').toLowerCase() === 'xe máy';
+
+  useEffect(() => {
+    if (selectedLoaiXe && !isMotorbikeSelected && form.giaoNhanh) {
+      setForm((f) => ({ ...f, giaoNhanh: false, phiDichVuThem: 0 }));
+    }
+  }, [isMotorbikeSelected, selectedLoaiXe, form.giaoNhanh]);
   const priceInfo = estimatePrice({
     tenLoaiXe: selectedLoaiXe?.tenLoaiXe,
     distanceKm: routeInfo?.distanceKm,
@@ -175,15 +190,16 @@ export default function CustomerPostsPage() {
   });
   const vehicleSuggest = priceInfo.vuotTaiTrong ? suggestVehicleForWeight(form.khoiLuongKg) : null;
 
-  // Gõ địa chỉ tay -> tìm tọa độ để marker nhảy theo.
+  // Gõ địa chỉ tay rồi rời ô (nếu chưa chọn từ gợi ý) -> tìm tọa độ để marker nhảy theo.
   const handleAddressBlur = async (field) => {
     const text = (form[field] || '').trim();
-    if (text.length < 3) return;
+    if (text.length < 2) return;
+    const coordKey = field === 'diemLay' ? 'toaDoLay' : 'toaDoGiao';
+    if (form[coordKey]) return;
     const found = await searchAddress(text, 1);
     if (!found.length) return;
     const coord = formatCoord(found[0].lat, found[0].lng);
-    if (field === 'diemLay') setForm((f) => ({ ...f, toaDoLay: coord }));
-    else setForm((f) => ({ ...f, toaDoGiao: coord }));
+    setForm((f) => ({ ...f, [coordKey]: coord }));
   };
 
   return (
@@ -224,22 +240,38 @@ export default function CustomerPostsPage() {
                 </div>
                 <div className="flex-1 space-y-2">
                   <div>
-                    <input
-                      placeholder="Điểm lấy hàng"
+                    <AddressSearch
+                      label="Điểm lấy hàng (gõ tên đường, tòa nhà, Q1...)"
                       value={form.diemLay}
-                      onChange={(e) => setForm({ ...form, diemLay: e.target.value })}
+                      biasCoord={parseCoord(form.toaDoGiao)}
+                      onTextChange={(text) => setForm((f) => ({ ...f, diemLay: text, toaDoLay: '' }))}
+                      onSelect={(item) =>
+                        setForm((f) => ({
+                          ...f,
+                          diemLay: item.label,
+                          toaDoLay: formatCoord(item.lat, item.lng),
+                        }))
+                      }
                       onBlur={() => handleAddressBlur('diemLay')}
-                      className={inputClass('diemLay', 'w-full')}
+                      inputClassName={inputClass('diemLay', 'w-full')}
                     />
                     {errorText('diemLay')}
                   </div>
                   <div>
-                    <input
-                      placeholder="Điểm giao hàng"
+                    <AddressSearch
+                      label="Điểm giao hàng (gõ tên đường, tòa nhà, Q7...)"
                       value={form.diemGiao}
-                      onChange={(e) => setForm({ ...form, diemGiao: e.target.value })}
+                      biasCoord={parseCoord(form.toaDoLay)}
+                      onTextChange={(text) => setForm((f) => ({ ...f, diemGiao: text, toaDoGiao: '' }))}
+                      onSelect={(item) =>
+                        setForm((f) => ({
+                          ...f,
+                          diemGiao: item.label,
+                          toaDoGiao: formatCoord(item.lat, item.lng),
+                        }))
+                      }
                       onBlur={() => handleAddressBlur('diemGiao')}
-                      className={inputClass('diemGiao', 'w-full')}
+                      inputClassName={inputClass('diemGiao', 'w-full')}
                     />
                     {errorText('diemGiao')}
                   </div>
@@ -374,17 +406,49 @@ export default function CustomerPostsPage() {
                   <input id="bd-thoiGianLay" type="datetime-local" min={minThoiGianLay} value={form.thoiGianLay} onChange={(e) => setForm({ ...form, thoiGianLay: e.target.value })} className={inputClass('thoiGianLay', 'w-full')} />
                   {errorText('thoiGianLay')}
                 </div>
-                <div className="flex items-center gap-3 text-sm">
-                  <label className="flex items-center gap-2">
-                    <input type="checkbox" checked={form.giaoNhanh} onChange={(e) => setForm({ ...form, giaoNhanh: e.target.checked })} />
-                    Giao nhanh 1h
-                  </label>
-                  {form.giaoNhanh && (
-                    <>
-                    <label htmlFor="bd-phiGiaoNhanh" className="sr-only">Phí giao nhanh (đ)</label>
-                    <input id="bd-phiGiaoNhanh" type="number" min="0" step="1000" placeholder="Phí giao nhanh (đ)" value={form.phiDichVuThem} onChange={(e) => setForm({ ...form, phiDichVuThem: e.target.value })} className="border rounded-lg px-3 py-1 text-sm w-40" />
-                    </>
+                <div className="space-y-1.5 text-sm">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <label className={`flex items-center gap-2 ${!isMotorbikeSelected ? 'opacity-50 cursor-not-allowed' : ''}`}>
+                      <input
+                        type="checkbox"
+                        disabled={!isMotorbikeSelected}
+                        checked={form.giaoNhanh}
+                        onChange={(e) => {
+                          const checked = e.target.checked;
+                          setForm((f) => ({
+                            ...f,
+                            giaoNhanh: checked,
+                            phiDichVuThem: checked ? (Number(f.phiDichVuThem) >= 10000 ? f.phiDichVuThem : 25000) : 0,
+                          }));
+                        }}
+                      />
+                      <span>Giao nhanh 1h</span>
+                      {!isMotorbikeSelected && <span className="text-xs text-slate-500">(Chỉ áp dụng cho Xe máy)</span>}
+                    </label>
+                    {form.giaoNhanh && isMotorbikeSelected && (
+                      <>
+                        <label htmlFor="bd-phiGiaoNhanh" className="text-xs text-slate-600">
+                          Phí giao nhanh (tối thiểu 10.000đ):
+                        </label>
+                        <input
+                          id="bd-phiGiaoNhanh"
+                          type="number"
+                          min="10000"
+                          step="1000"
+                          placeholder="Mặc định 25.000 đ"
+                          value={form.phiDichVuThem}
+                          onChange={(e) => setForm({ ...form, phiDichVuThem: e.target.value })}
+                          className={inputClass('phiDichVuThem', 'w-40 !py-1')}
+                        />
+                      </>
+                    )}
+                  </div>
+                  {form.giaoNhanh && isMotorbikeSelected && (
+                    <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
+                      Tài xế nhận đơn <b>Giao nhanh 1h</b> bắt buộc cam kết giao trong vòng <b>60 phút</b> kể từ lúc lấy hàng; phụ phí <b>{formatVND(form.phiDichVuThem || 25000)}</b> sẽ cộng vào cước Escrow.
+                    </p>
                   )}
+                  {errorText('phiDichVuThem')}
                 </div>
                 <div className="text-sm">
                   <span className="mr-2 text-slate-600">Ảnh hàng hóa ({form.danhSachAnh.length}):</span>

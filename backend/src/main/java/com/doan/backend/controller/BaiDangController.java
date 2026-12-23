@@ -9,6 +9,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 
@@ -42,6 +43,24 @@ public class BaiDangController {
                                                       @Valid @RequestBody BaiDangRequest req) {
         TaiKhoan user = (TaiKhoan) request.getAttribute("currentUser");
         return ResponseEntity.ok(baiDangService.capNhatBaiDang(id, user, req));
+    }
+
+    @PatchMapping("/{id}/tang-gia")
+    public ResponseEntity<Map<String, Object>> boostPrice(@PathVariable Integer id,
+                                                          HttpServletRequest request,
+                                                          @RequestBody Map<String, Object> body) {
+        TaiKhoan user = (TaiKhoan) request.getAttribute("currentUser");
+        Object raw = body == null ? null : body.get("giaMoi");
+        if (raw == null || String.valueOf(raw).isBlank()) {
+            throw new RuntimeException("Thiếu giá mới (giaMoi)!");
+        }
+        BigDecimal giaMoi;
+        try {
+            giaMoi = new BigDecimal(String.valueOf(raw).trim());
+        } catch (NumberFormatException e) {
+            throw new RuntimeException("Giá mới không hợp lệ!");
+        }
+        return ResponseEntity.ok(baiDangService.tangGiaBaiDang(id, user, giaMoi));
     }
 
     @PatchMapping("/{id}/huy")

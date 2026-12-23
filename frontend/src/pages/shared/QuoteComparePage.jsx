@@ -5,6 +5,7 @@ import { baoGiaApi } from '../../api/baoGiaApi';
 import { taiXeApi } from '../../api/taiXeApi';
 import { useAuth } from '../../context/AuthContext';
 import ConfirmModal from '../../components/UI/ConfirmModal';
+import { formatVND } from '../../utils/pricing';
 
 export default function QuoteComparePage() {
   const { user } = useAuth();
@@ -18,10 +19,19 @@ export default function QuoteComparePage() {
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
   const [sortBy, setSortBy] = useState('price-asc');
+  const [minStars, setMinStars] = useState(0);
   const [confirmQuote, setConfirmQuote] = useState(null);
   const [withdrawQuote, setWithdrawQuote] = useState(null);
   const [candidates, setCandidates] = useState([]);
+  const [candidateView, setCandidateView] = useState('active');
   const [loadingList, setLoadingList] = useState(false);
+
+  const isClosedCandidate = (item) =>
+    item.trangThai === 'Hoàn thành' ||
+    item.trangThai === 'Đã hủy' ||
+    item.trangThai === 'Từ chối' ||
+    item.daHuyChuyen === true ||
+    item.thuTuChuyen === 5;
 
   // Danh sách đơn đã có báo giá để chọn xem.
   const loadCandidates = async () => {
@@ -40,21 +50,19 @@ export default function QuoteComparePage() {
               trangThai: q.trangThaiBaiDang,
               soBaoGia: 1,
               maChuyen: q.maChuyen,
+              thuTuChuyen: q.thuTuChuyen,
+              daHuyChuyen: q.daHuyChuyen,
               gia: q.giaBao,
+              giaMongMuon: q.giaMongMuon,
+              trangThaiBaoGia: q.trangThai,
             });
           }
         });
         setCandidates([...map.values()]);
       } else if (user?.maNhom === 1) {
-        const posts = await baiDangApi.getMyPosts();
-        // Đơn có báo giá đang chờ lên đầu, sau đó tới đơn có nhiều báo giá.
-        const rows = [...(posts || [])].sort(
-          (a, b) =>
-            Number(b.soBaoGia || 0) - Number(a.soBaoGia || 0) ||
-            Number(b.tongBaoGia || 0) - Number(a.tongBaoGia || 0),
-        );
-        setCandidates(rows);
-        if (rows.length > 0) navigate(`/quotes?maBD=${rows[0].maBD}`, { replace: true });
+        // Khách hàng xem & chốt báo giá ngay tại Đơn đăng của tôi.
+        navigate('/customer/my-posts', { replace: true });
+        return;
       } else {
         setCandidates([]);
       }
@@ -128,48 +136,128 @@ export default function QuoteComparePage() {
     }
   };
 
-  const sortedQuotes = [...quotes]
-    .filter((q) => (q.trangThai === 'Còn hiệu lực' || q.trangThai === 'Được chọn'))
+  const activeQuotes = quotes.filter((q) => q.trangThai === 'Còn hiệu lực' || q.trangThai === 'Được chọn');
+  const sortedQuotes = [...activeQuotes]
+    .filter((q) => (minStars === 0 ? true : Number(q.diemDanhGia || 0) >= minStars))
     .sort((a, b) => {
+      if (sortBy === 'rating-desc') {
+        const diffStar = Number(b.diemDanhGia || 0) - Number(a.diemDanhGia || 0);
+        if (diffStar !== 0) return diffStar;
+        const diffCount = Number(b.soLuotDanhGia || 0) - Number(a.soLuotDanhGia || 0);
+        if (diffCount !== 0) return diffCount;
+        return Number(a.giaBao) - Number(b.giaBao);
+      }
       if (sortBy === 'price-asc') return Number(a.giaBao) - Number(b.giaBao);
       if (sortBy === 'price-desc') return Number(b.giaBao) - Number(a.giaBao);
       if (sortBy === 'date-asc') return new Date(a.tgLayDuKien) - new Date(b.tgLayDuKien);
       return new Date(b.hieuLucDen) - new Date(a.hieuLucDen);
     });
 
+  const activeCandidates = candidates.filter((c) => !isClosedCandidate(c));
+  const historyCandidates = candidates.filter((c) => isClosedCandidate(c));
+  const visibleCandidates = candidateView === 'history' ? historyCandidates : activeCandidates;
+
   return (
     <div className="space-y-5">
-      <h1 className="text-2xl font-bold text-slate-800">Báo giá & Chọn tài xế</h1>
+      <h1 className="text-2xl font-bold text-slate-800">
+        {user?.maNhom === 2 && !maBD ? 'Báo giá đã gửi của tôi' : 'Báo giá & Chọn tài xế'}
+      </h1>
+      {user?.maNhom === 1 && maBD && (
+        <Link
+          to="/customer/my-posts"
+          className="inline-flex items-center gap-1.5 px-4 py-2 bg-brand hover:bg-brand-dark text-white rounded-xl text-sm font-semibold"
+        >
+          ← Quay lại Đơn đăng của tôi
+        </Link>
+      )}
       {msg && <div className="p-3 bg-green-50 text-green-700 rounded-lg text-sm">{msg}</div>}
       {err && <div className="p-3 bg-red-50 text-red-700 rounded-lg text-sm">{err}</div>}
 
       {!maBD && (
         <div className="space-y-3">
-          <p className="text-sm text-slate-600">
-            {user?.maNhom === 2
-              ? 'Các đơn bạn đã báo giá. Chọn một đơn để xem chi tiết và theo dõi kết quả.'
-              : 'Các đơn đăng của bạn đã có tài xế báo giá. Chọn một đơn để xem và chốt tài xế.'}
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm text-slate-600">
+              {user?.maNhom === 2
+                ? 'Các đơn bạn đã báo giá đang hoạt động (đã tự ẩn đơn Hoàn thành & Đã hủy).'
+                : 'Các đơn đăng của bạn đã có tài xế báo giá. Chọn một đơn để so sánh giá, sao và chốt tài xế.'}
+            </p>
+            <div className="flex gap-1.5">
+              <button
+                type="button"
+                onClick={() => setCandidateView('active')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${
+                  candidateView === 'active' ? 'bg-brand text-white' : 'bg-white border text-slate-600'
+                }`}
+              >
+                Đang xử lý ({activeCandidates.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setCandidateView('history')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${
+                  candidateView === 'history' ? 'bg-slate-800 text-white' : 'bg-white border text-slate-600'
+                }`}
+              >
+                Lịch sử đã xong / đã hủy ({historyCandidates.length})
+              </button>
+            </div>
+          </div>
           {loadingList && <div className="p-6 text-sm text-slate-500">Đang tải danh sách...</div>}
-          {!loadingList && candidates.length === 0 && (
+          {!loadingList && visibleCandidates.length === 0 && (
             <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center text-sm text-slate-500">
-              {user?.maNhom === 2 ? 'Bạn chưa báo giá đơn nào.' : 'Chưa có đơn nào nhận được báo giá.'}
+              {candidateView === 'history'
+                ? 'Chưa có đơn báo giá nào đã hoàn thành hoặc đã hủy.'
+                : user?.maNhom === 2
+                ? 'Không có đơn báo giá nào đang chờ xử lý.'
+                : 'Chưa có đơn nào đang nhận báo giá.'}
             </div>
           )}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {candidates.map((p) => (
+            {visibleCandidates.map((p) => (
               <div key={p.maBD} className="bg-white rounded-2xl border border-slate-200 p-4 space-y-2">
                 <div className="flex items-start justify-between gap-2">
                   <div className="font-semibold text-slate-900">#{p.maBD} — {p.tieuDe}</div>
-                  <span className="text-xs px-2 py-0.5 rounded-full bg-brand-soft text-brand-dark font-semibold shrink-0">
-                    {Number(p.soBaoGia || 0) > 0
-                      ? `${p.soBaoGia} báo giá đang chờ`
-                      : `${Number(p.tongBaoGia || 0)} báo giá`}
-                  </span>
+                  {user?.maNhom === 2 ? (
+                    <span
+                      className={`text-xs px-2 py-0.5 rounded-full font-semibold shrink-0 ${
+                        p.trangThaiBaoGia === 'Được chọn'
+                          ? 'bg-sky-100 text-sky-800'
+                          : p.trangThaiBaoGia === 'Còn hiệu lực'
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : 'bg-slate-100 text-slate-600'
+                      }`}
+                    >
+                      {p.trangThaiBaoGia || 'Báo giá của tôi'}
+                    </span>
+                  ) : (
+                    <span className="text-xs px-2 py-0.5 rounded-full bg-brand-soft text-brand-dark font-semibold shrink-0">
+                      {Number(p.soBaoGia || 0) > 0
+                        ? `${p.soBaoGia} báo giá đang chờ`
+                        : `${Number(p.tongBaoGia || 0)} báo giá`}
+                    </span>
+                  )}
                 </div>
                 <div className="text-sm text-slate-600">{p.diemLay} → {p.diemGiao}</div>
-                <div className="text-xs text-slate-500">
-                  {p.trangThai}{p.maChuyen ? ` • Chuyến #${p.maChuyen}` : ''}
+                {user?.maNhom === 2 && (
+                  <div className="text-xs flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <span className="text-slate-500">
+                      Giá mong muốn: <b className="text-slate-700">{formatVND(p.giaMongMuon)}</b>
+                    </span>
+                    <span className="text-slate-500">
+                      Bạn đã báo: <b className="text-brand-dark">{formatVND(p.gia)}</b>
+                    </span>
+                  </div>
+                )}
+                <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                  <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-semibold">
+                    Đơn: {p.trangThai}
+                  </span>
+                  {user?.maNhom === 2 && p.trangThaiBaoGia && (
+                    <span className="px-2 py-0.5 rounded-full bg-brand-soft text-brand-dark font-semibold">
+                      Báo giá: {p.trangThaiBaoGia}
+                    </span>
+                  )}
+                  {p.maChuyen ? <span className="text-slate-500">Chuyến #{p.maChuyen}</span> : null}
                 </div>
                 <div className="flex gap-2 pt-1">
                   <Link to={`/quotes?maBD=${p.maBD}`} className="px-3 py-1.5 bg-brand hover:bg-brand-dark text-white rounded-lg text-xs font-semibold">
@@ -274,37 +362,78 @@ export default function QuoteComparePage() {
         </form>
       )}
 
-      <div className={`${maBD ? 'flex' : 'hidden'} flex-wrap items-center gap-2 text-sm`}>
-        <span className="text-slate-500">Sắp xếp:</span>
-        {[
-          { id: 'price-asc', label: 'Giá thấp nhất' },
-          { id: 'price-desc', label: 'Giá cao nhất' },
-          { id: 'date-asc', label: 'Lấy hàng sớm nhất' },
-          { id: 'newest', label: 'Mới nhất' },
-        ].map((s) => (
-          <button
-            key={s.id}
-            onClick={() => setSortBy(s.id)}
-            className={`px-3 py-1.5 rounded-lg border text-xs font-semibold ${
-              sortBy === s.id ? 'bg-brand text-white border-brand' : 'bg-white text-slate-700'
-            }`}
-          >
-            {s.label}
-          </button>
-        ))}
+      <div className={`${maBD ? 'flex' : 'hidden'} flex-wrap items-center justify-between gap-3 text-sm bg-white p-3 rounded-xl border border-slate-200`}>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-slate-500 text-xs font-semibold">Sắp xếp:</span>
+          {[
+            { id: 'price-asc', label: 'Giá thấp nhất' },
+            { id: 'rating-desc', label: '★ Sao cao nhất' },
+            { id: 'price-desc', label: 'Giá cao nhất' },
+            { id: 'date-asc', label: 'Lấy hàng sớm nhất' },
+            { id: 'newest', label: 'Mới nhất' },
+          ].map((s) => (
+            <button
+              key={s.id}
+              onClick={() => setSortBy(s.id)}
+              className={`px-3 py-1.5 rounded-lg border text-xs font-semibold ${
+                sortBy === s.id ? 'bg-brand text-white border-brand' : 'bg-white text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              {s.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-slate-500 text-xs font-semibold">Lọc sao:</span>
+          {[
+            { val: 0, label: 'Tất cả' },
+            { val: 4.5, label: '≥ 4.5★' },
+            { val: 4, label: '≥ 4★' },
+            { val: 3, label: '≥ 3★' },
+          ].map((f) => (
+            <button
+              key={f.val}
+              onClick={() => setMinStars(f.val)}
+              className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold ${
+                minStars === f.val
+                  ? 'bg-amber-500 text-white border-amber-500'
+                  : 'bg-amber-50/60 text-amber-800 border-amber-200 hover:bg-amber-100'
+              }`}
+            >
+              {f.label}
+            </button>
+          ))}
+          <span className="ml-1 text-xs text-slate-500">
+            ({sortedQuotes.length}/{activeQuotes.length})
+          </span>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
         {maBD && sortedQuotes.length === 0 && (
           <div className="col-span-full bg-white rounded-2xl border border-slate-200 p-8 text-center text-sm text-slate-500">
-            Chưa có báo giá nào.
+            {activeQuotes.length > 0
+              ? `Không có tài xế nào đạt mức ≥ ${minStars}★ trong đơn này.`
+              : 'Chưa có báo giá nào.'}
           </div>
         )}
         {sortedQuotes.map((q) => (
           <div key={q.maBG} className="bg-white rounded-2xl border border-slate-200 p-4 space-y-2">
             <div className="flex items-start justify-between gap-2">
               <div>
-                <div className="font-semibold text-slate-900">{q.tenTaiXe}</div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-semibold text-slate-900">{q.tenTaiXe}</span>
+                  <span
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold ${
+                      Number(q.soLuotDanhGia || 0) > 0
+                        ? 'bg-amber-100 text-amber-800'
+                        : 'bg-slate-100 text-slate-500'
+                    }`}
+                  >
+                    ★ {Number(q.soLuotDanhGia || 0) > 0 ? `${Number(q.diemDanhGia).toFixed(1)} (${q.soLuotDanhGia} đánh giá)` : 'Chưa có đánh giá'}
+                  </span>
+                </div>
                 <div className="text-xs text-slate-500">{q.sdtTaiXe} • {q.bienSo} ({q.tenLoaiXe})</div>
               </div>
               <div className="text-right">

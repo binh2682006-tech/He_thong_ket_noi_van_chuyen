@@ -31,7 +31,17 @@ const QUOTE_FILTERS = [
 ];
 
 const formatWeight = (kg) => (Number(kg) >= 1000 ? `${(Number(kg) / 1000).toFixed(2)} Tấn` : `${kg} kg`);
-const minDateTime = () => new Date(Date.now() + 10 * 60 * 1000).toISOString().slice(0, 16);
+const pad2 = (n) => String(n).padStart(2, '0');
+const formatDeadline = (value) => {
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return '';
+  return `${pad2(d.getHours())}:${pad2(d.getMinutes())} ${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}`;
+};
+const toLocalInput = (date) => {
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+};
+const minDateTime = (plusMinutes = 10) => toLocalInput(new Date(Date.now() + plusMinutes * 60 * 1000));
 
 export default function DriverFeedPage() {
   const [tab, setTab] = useState('feed');
@@ -39,6 +49,7 @@ export default function DriverFeedPage() {
   const [myQuotes, setMyQuotes] = useState([]);
   const [myQuoteLoading, setMyQuoteLoading] = useState(false);
   const [quoteFilter, setQuoteFilter] = useState('Tất cả');
+  const [showClosedQuotes, setShowClosedQuotes] = useState(false);
   const [loaiXes, setLoaiXes] = useState([]);
   const [loaiHangs, setLoaiHangs] = useState([]);
   const [filters, setFilters] = useState({ tuKhoa: '', maLoaiXe: '', maLoaiHang: '', giaoNhanh: false });
@@ -106,7 +117,17 @@ export default function DriverFeedPage() {
     }
   };
 
-  const filteredMyQuotes = quoteFilter === 'Tất cả' ? myQuotes : myQuotes.filter((q) => q.trangThai === quoteFilter);
+  const isClosedQuote = (q) =>
+    q.trangThaiBaiDang === 'Hoàn thành' ||
+    q.trangThaiBaiDang === 'Đã hủy' ||
+    q.trangThaiBaiDang === 'Từ chối' ||
+    q.daHuyChuyen === true ||
+    q.thuTuChuyen === 5;
+  const scopedMyQuotes = showClosedQuotes
+    ? myQuotes.filter(isClosedQuote)
+    : myQuotes.filter((q) => !isClosedQuote(q));
+  const filteredMyQuotes =
+    quoteFilter === 'Tất cả' ? scopedMyQuotes : scopedMyQuotes.filter((q) => q.trangThai === quoteFilter);
   const quotedPostIds = new Set(myQuotes.map((q) => q.maBD));
   const activeQuoteOf = (maBD) => myQuotes.find((q) => q.maBD === maBD && q.trangThai === 'Còn hiệu lực');
 
@@ -117,11 +138,13 @@ export default function DriverFeedPage() {
     const p1 = parseCoord(post.toaDoLay);
     const p2 = parseCoord(post.toaDoGiao);
     if (p1 && p2) fetchDrivingRoute(p1, p2).then((r) => setQKm(r?.distanceKm ?? null));
+    const defaultPick = minDateTime(15);
+    const defaultDrop = minDateTime(post.giaoNhanh ? 75 : 135);
     setQForm({
       bienSo: post.xePhuHop?.[0]?.bienSo || '',
       giaBao: post.giaMongMuon ? String(post.giaMongMuon) : '',
-      tgLayDuKien: minDateTime(),
-      tgGiaoDuKien: minDateTime(),
+      tgLayDuKien: defaultPick,
+      tgGiaoDuKien: defaultDrop,
       ghiChu: '',
     });
   };
@@ -141,6 +164,11 @@ export default function DriverFeedPage() {
     }
     if (!qForm.tgGiaoDuKien || new Date(qForm.tgGiaoDuKien) <= new Date(qForm.tgLayDuKien)) {
       errors.push('Thời gian giao phải sau thời gian lấy');
+    } else if (
+      quoteFor.giaoNhanh &&
+      new Date(qForm.tgGiaoDuKien).getTime() - new Date(qForm.tgLayDuKien).getTime() > 60 * 60 * 1000
+    ) {
+      errors.push('Đơn Giao nhanh 1h yêu cầu thời gian giao không quá 60 phút kể từ thời gian lấy');
     }
     if (errors.length) {
       setQErr(errors[0]);
@@ -220,19 +248,35 @@ export default function DriverFeedPage() {
 
       {tab === 'quoted' && (
         <div className="space-y-3">
-          <div className="flex flex-wrap gap-2">
-            {QUOTE_FILTERS.map((f) => (
-              <button
-                key={f.value}
-                type="button"
-                onClick={() => setQuoteFilter(f.value)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold border ${
-                  quoteFilter === f.value ? 'bg-brand text-white border-brand' : 'bg-white text-slate-600 border-slate-200'
-                }`}
-              >
-                {f.label} ({f.value === 'Tất cả' ? myQuotes.length : myQuotes.filter((q) => q.trangThai === f.value).length})
-              </button>
-            ))}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap gap-2">
+              {QUOTE_FILTERS.map((f) => (
+                <button
+                  key={f.value}
+                  type="button"
+                  onClick={() => setQuoteFilter(f.value)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold border ${
+                    quoteFilter === f.value ? 'bg-brand text-white border-brand' : 'bg-white text-slate-600 border-slate-200'
+                  }`}
+                >
+                  {f.label} ({f.value === 'Tất cả' ? scopedMyQuotes.length : scopedMyQuotes.filter((q) => q.trangThai === f.value).length})
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setShowClosedQuotes((v) => !v);
+                setQuoteFilter('Tất cả');
+              }}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold border ${
+                showClosedQuotes ? 'bg-slate-800 text-white border-slate-800' : 'bg-white text-slate-600 border-slate-200'
+              }`}
+            >
+              {showClosedQuotes
+                ? `Đang xem lịch sử đã xong/hủy (${myQuotes.filter(isClosedQuote).length}) — Quay lại đơn đang mở`
+                : `Xem lịch sử đã xong / đã hủy (${myQuotes.filter(isClosedQuote).length})`}
+            </button>
           </div>
           {myQuoteLoading && <div className="p-6 text-sm text-slate-500">Đang tải...</div>}
           {!myQuoteLoading && filteredMyQuotes.length === 0 && (
@@ -381,7 +425,20 @@ export default function DriverFeedPage() {
                   </span>
                 )}
                 {p.giaoNhanh && (
-                  <span className="text-xs bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full">Giao nhanh 1h</span>
+                  <span className="text-xs bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full font-semibold">
+                    Giao nhanh 1h{p.phiDichVuThem > 0 ? ` (+${formatVND(p.phiDichVuThem)})` : ''}
+                  </span>
+                )}
+                {p.hanTuHuy && (
+                  <span
+                    className={`text-xs px-2 py-0.5 rounded-full font-semibold ${
+                      (new Date(p.hanTuHuy).getTime() - Date.now()) / 60000 < 15
+                        ? 'bg-red-100 text-red-700'
+                        : 'bg-orange-100 text-orange-700'
+                    }`}
+                  >
+                    Tự hủy lúc {formatDeadline(p.hanTuHuy)}
+                  </span>
                 )}
               </div>
             </div>
@@ -511,13 +568,26 @@ export default function DriverFeedPage() {
                 </button>
               </div>
             )}
+            {quoteFor.giaoNhanh && (
+              <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900">
+                <b>Cam kết Giao nhanh 1h{quoteFor.phiDichVuThem > 0 ? ` (+${formatVND(quoteFor.phiDichVuThem)})` : ''}:</b> Thời gian giao dự kiến bắt buộc <b>≤ 60 phút</b> tính từ thời gian lấy hàng.
+              </div>
+            )}
             <div className="grid grid-cols-2 gap-2">
               <input
                 required
                 type="datetime-local"
                 min={minDateTime()}
                 value={qForm.tgLayDuKien}
-                onChange={(e) => setQForm({ ...qForm, tgLayDuKien: e.target.value })}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (quoteFor.giaoNhanh && val) {
+                    const maxDrop = toLocalInput(new Date(new Date(val).getTime() + 60 * 60 * 1000));
+                    setQForm({ ...qForm, tgLayDuKien: val, tgGiaoDuKien: maxDrop });
+                  } else {
+                    setQForm({ ...qForm, tgLayDuKien: val });
+                  }
+                }}
                 className="border rounded-lg px-3 py-2 text-sm"
                 title="Thời gian lấy dự kiến"
               />
@@ -525,6 +595,11 @@ export default function DriverFeedPage() {
                 required
                 type="datetime-local"
                 min={qForm.tgLayDuKien || minDateTime()}
+                max={
+                  quoteFor.giaoNhanh && qForm.tgLayDuKien
+                    ? toLocalInput(new Date(new Date(qForm.tgLayDuKien).getTime() + 60 * 60 * 1000))
+                    : undefined
+                }
                 value={qForm.tgGiaoDuKien}
                 onChange={(e) => setQForm({ ...qForm, tgGiaoDuKien: e.target.value })}
                 className="border rounded-lg px-3 py-2 text-sm"

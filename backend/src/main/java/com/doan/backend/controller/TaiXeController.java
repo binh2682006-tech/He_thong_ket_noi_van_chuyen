@@ -53,6 +53,14 @@ public class TaiXeController {
         return ResponseEntity.ok(taiXeService.themXe(user, req));
     }
 
+    @PutMapping("/xe/{bienSo}")
+    public ResponseEntity<Map<String, Object>> updateXe(@PathVariable String bienSo,
+                                                        HttpServletRequest request,
+                                                        @Valid @RequestBody XeRequest req) {
+        TaiKhoan user = (TaiKhoan) request.getAttribute("currentUser");
+        return ResponseEntity.ok(taiXeService.capNhatXe(user, bienSo, req));
+    }
+
     @DeleteMapping("/xe/{bienSo}")
     public ResponseEntity<Map<String, String>> deleteXe(@PathVariable String bienSo, HttpServletRequest request) {
         TaiKhoan user = (TaiKhoan) request.getAttribute("currentUser");

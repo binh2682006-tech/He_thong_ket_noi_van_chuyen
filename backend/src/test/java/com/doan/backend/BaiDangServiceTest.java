@@ -103,7 +103,7 @@ class BaiDangServiceTest {
                                 {"maLoaiHang":%d,"maLoaiXe":%d,"tieuDe":"Giao bàn học","diemLay":"Quận 1","diemGiao":"Quận 7","khoiLuongKg":25,"thoiGianLay":"%s","giaMongMuon":150000,"giaoNhanh":true,"phiDichVuThem":30000,"nguoiNhan":"Chị B","sdtNguoiNhan":"0912345678"}
                                 """.formatted(noiThat.getMaLoaiHang(), xeMay.getMaLoaiXe(), tgLay)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.trangThai").value("Chờ duyệt"))
+                .andExpect(jsonPath("$.trangThai").value("Đã duyệt"))
                 .andReturn();
 
         Matcher idM = Pattern.compile("\"maBD\"\\s*:\\s*(\\d+)").matcher(createRes.getResponse().getContentAsString());

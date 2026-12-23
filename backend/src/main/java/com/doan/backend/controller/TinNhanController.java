@@ -1,5 +1,6 @@
 package com.doan.backend.controller;
 
+import com.doan.backend.dto.DeXuatGiaRequest;
 import com.doan.backend.dto.TinNhanRequest;
 import com.doan.backend.entity.TaiKhoan;
 import com.doan.backend.service.TinNhanService;
@@ -45,5 +46,21 @@ public class TinNhanController {
                                                     @Valid @RequestBody TinNhanRequest req) {
         TaiKhoan user = (TaiKhoan) request.getAttribute("currentUser");
         return ResponseEntity.ok(tinNhanService.sendMessage(user, req));
+    }
+
+    @PostMapping("/de-xuat-gia")
+    public ResponseEntity<Map<String, Object>> proposePrice(HttpServletRequest request,
+                                                            @RequestBody DeXuatGiaRequest req) {
+        TaiKhoan user = (TaiKhoan) request.getAttribute("currentUser");
+        return ResponseEntity.ok(tinNhanService.proposePrice(user, req));
+    }
+
+    @PatchMapping("/de-xuat-gia/{maTN}")
+    public ResponseEntity<Map<String, Object>> respondPriceOffer(@PathVariable Integer maTN,
+                                                                 HttpServletRequest request,
+                                                                 @RequestBody Map<String, Object> body) {
+        TaiKhoan user = (TaiKhoan) request.getAttribute("currentUser");
+        Object raw = body == null ? null : body.get("hanhDong");
+        return ResponseEntity.ok(tinNhanService.respondPriceOffer(maTN, user, raw != null ? String.valueOf(raw) : null));
     }
 }

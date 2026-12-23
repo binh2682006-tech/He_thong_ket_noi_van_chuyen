@@ -22,6 +22,7 @@ public class KhieuNaiService {
     private final LoaiKhieuNaiRepository loaiKnRepo;
     private final TaiKhoanRepository taiKhoanRepo;
     private final GiaoDichRepository giaoDichRepo;
+    private final AnhGiaoRepository anhGiaoRepo;
     private final TrangThaiChuyenRepository trangThaiRepo;
     private final LichSuTrangThaiRepository lichSuRepo;
     private final ThamSoService thamSoService;
@@ -70,8 +71,14 @@ public class KhieuNaiService {
         }
 
         Integer partnerId = currentUser.getMaTK().equals(maKH) ? maTX : maKH;
-        thongBaoService.guiThongBao(partnerId, "KHIEU_NAI_MOI",
-                "Chuyến #" + chuyen.getMaChuyen() + " vừa phát sinh khiếu nại #" + saved.getMaKN() + " (tạm đóng băng giải ngân).");
+        String knAlert = "Chuyến #" + chuyen.getMaChuyen() + " vừa phát sinh khiếu nại #" + saved.getMaKN()
+                + " (" + loaiKn.getTenLoaiKN() + ") — tạm đóng băng giải ngân.";
+        thongBaoService.guiThongBao(partnerId, "KHIEU_NAI_MOI", knAlert);
+        for (TaiKhoan admin : taiKhoanRepo.findByNhomNguoiDung_MaNhom(3)) {
+            thongBaoService.guiThongBao(admin.getMaTK(), "KHIEU_NAI",
+                    "Có khiếu nại mới #" + saved.getMaKN() + " từ " + nguoiGui.getHoTen()
+                            + " cho Chuyến #" + chuyen.getMaChuyen() + " (" + loaiKn.getTenLoaiKN() + ").");
+        }
 
         return toDto(saved);
     }
@@ -151,10 +158,45 @@ public class KhieuNaiService {
     private Map<String, Object> toDto(KhieuNai kn) {
         List<String> urls = bangChungRepo.findByKhieuNai_MaKN(kn.getMaKN())
                 .stream().map(BangChungKn::getDuongDan).toList();
+        Chuyen ch = kn.getChuyen();
+        BaiDang bd = ch.getBaoGia().getBaiDang();
+        TaiKhoan kh = bd.getKhachHang();
+        TaiKhoan tx = ch.getBaoGia().getTaiXe().getTaiKhoan();
+        Optional<GiaoDich> latestGd = giaoDichRepo.findTopByChuyen_MaChuyenOrderByThoiGianDesc(ch.getMaChuyen());
+        List<String> anhGiao = anhGiaoRepo.findByChuyen_MaChuyen(ch.getMaChuyen())
+                .stream().map(AnhGiao::getDuongDan).toList();
+        LocalDateTime hanGiaoNhanh = (Boolean.TRUE.equals(bd.getGiaoNhanh()) && ch.getThoiGianBatDau() != null)
+                ? ch.getThoiGianBatDau().plusHours(1)
+                : null;
+        boolean giaoTreHan = hanGiaoNhanh != null && ch.getTgGiaoThucTe() != null && ch.getTgGiaoThucTe().isAfter(hanGiaoNhanh);
+
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("maKN", kn.getMaKN());
-        m.put("maChuyen", kn.getChuyen().getMaChuyen());
+        m.put("maChuyen", ch.getMaChuyen());
+        m.put("tieuDe", bd.getTieuDe());
+        m.put("diemLay", bd.getDiemLay());
+        m.put("diemGiao", bd.getDiemGiao());
+        m.put("tenKH", kh.getHoTen());
+        m.put("sdtKH", kh.getSdt());
+        m.put("tenTaiXe", tx.getHoTen());
+        m.put("sdtTaiXe", tx.getSdt());
+        m.put("bienSo", ch.getBaoGia().getXe().getBienSo());
+        m.put("thuTuChuyen", ch.getTrangThaiChuyen().getThuTu());
+        m.put("trangThaiChuyen", ch.getTrangThaiChuyen().getTenTT());
+        m.put("giaoNhanh", Boolean.TRUE.equals(bd.getGiaoNhanh()));
+        m.put("phiDichVuThem", bd.getPhiDichVuThem());
+        m.put("thoiGianBatDau", ch.getThoiGianBatDau());
+        m.put("tgGiaoThucTe", ch.getTgGiaoThucTe());
+        m.put("hanGiaoNhanh", hanGiaoNhanh);
+        m.put("giaoTreHan", giaoTreHan);
+        m.put("tinhTrangHang", ch.getTinhTrangHang());
+        m.put("moTaSuCo", ch.getMoTaSuCo());
+        m.put("tongTienEscrow", latestGd.map(GiaoDich::getSoTien).orElse(BigDecimal.ZERO));
+        m.put("trangThaiEscrow", latestGd.map(GiaoDich::getTrangThai).orElse("Chưa thanh toán"));
+        m.put("tienGiaiNgan", latestGd.map(GiaoDich::getTienGiaiNgan).orElse(null));
+        m.put("anhGiao", anhGiao);
         m.put("nguoiGui", kn.getNguoiGui().getHoTen());
+        m.put("vaiTroNguoiGui", kn.getNguoiGui().getNhomNguoiDung().getTenNhom());
         m.put("loaiKN", kn.getLoaiKhieuNai().getTenLoaiKN());
         m.put("noiDung", kn.getNoiDung());
         m.put("deNghi", kn.getDeNghi());
@@ -162,6 +204,7 @@ public class KhieuNaiService {
         m.put("ketQua", kn.getKetQua());
         m.put("soTienHoan", kn.getSoTienHoan());
         m.put("ghiChuXL", kn.getGhiChuXL());
+        m.put("nguoiXL", kn.getNguoiXL() != null ? kn.getNguoiXL().getHoTen() : null);
         m.put("thoiGianXL", kn.getThoiGianXL());
         m.put("danhSachBangChung", urls);
         return m;

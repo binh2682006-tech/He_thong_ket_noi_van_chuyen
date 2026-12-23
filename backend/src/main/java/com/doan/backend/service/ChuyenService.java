@@ -80,9 +80,6 @@ public class ChuyenService {
         if (!currentUser.getMaTK().equals(maTX)) {
             throw new ForbiddenException("Chỉ tài xế phụ trách chuyến này mới được cập nhật trạng thái!");
         }
-        if (chuyenRepo.hasOtherActiveTrip(maTX, maChuyen)) {
-            throw new RuntimeException("Bạn đang có chuyến hàng khác chưa giao xong, không thể thực hiện song song nhiều chuyến!");
-        }
 
         int currentStep = chuyen.getTrangThaiChuyen().getThuTu();
         if (currentStep >= 4) {
@@ -95,6 +92,9 @@ public class ChuyenService {
         }
 
         if (nextStep == 2) {
+            if (chuyenRepo.hasOtherActiveTrip(maTX, maChuyen)) {
+                throw new RuntimeException("Bạn đang có chuyến hàng khác chưa giao xong, không thể bắt đầu song song nhiều chuyến!");
+            }
             boolean escrowPaid = giaoDichRepo.existsByChuyen_MaChuyenAndTrangThaiIn(
                     maChuyen, List.of("Đang giữ trung gian", "Đã giải ngân"));
             if (!escrowPaid) {
@@ -137,8 +137,14 @@ public class ChuyenService {
                 .build());
 
         Integer maKH = saved.getBaoGia().getBaiDang().getKhachHang().getMaTK();
+        boolean treHanGiaoNhanh = nextStep == 4
+                && Boolean.TRUE.equals(saved.getBaoGia().getBaiDang().getGiaoNhanh())
+                && saved.getThoiGianBatDau() != null
+                && saved.getTgGiaoThucTe() != null
+                && saved.getTgGiaoThucTe().isAfter(saved.getThoiGianBatDau().plusHours(1));
         thongBaoService.guiThongBao(maKH, "CAP_NHAT_CHUYEN",
-                "Chuyến #" + maChuyen + " đã chuyển sang trạng thái: " + nextTT.getTenTT());
+                "Chuyến #" + maChuyen + " đã chuyển sang trạng thái: " + nextTT.getTenTT()
+                        + (treHanGiaoNhanh ? " (Lưu ý: Giao trễ hơn cam kết Giao nhanh 1h)" : ""));
 
         return toDto(saved);
     }
@@ -182,7 +188,24 @@ public class ChuyenService {
                 "Chuyến #" + saved.getMaChuyen() + " đã hoàn thành!");
 
         if (!khieuNaiRepo.existsByChuyen_MaChuyenAndKetQuaIsNull(saved.getMaChuyen())) {
-            viService.giaiNganChoTaiXe(saved.getMaChuyen());
+            boolean treHanGiaoNhanh = Boolean.TRUE.equals(baiDang.getGiaoNhanh())
+                    && saved.getThoiGianBatDau() != null
+                    && saved.getTgGiaoThucTe() != null
+                    && saved.getTgGiaoThucTe().isAfter(saved.getThoiGianBatDau().plusHours(1));
+            java.math.BigDecimal phiNhanh = baiDang.getPhiDichVuThem() != null
+                    ? baiDang.getPhiDichVuThem()
+                    : java.math.BigDecimal.ZERO;
+            if (treHanGiaoNhanh && phiNhanh.compareTo(java.math.BigDecimal.ZERO) > 0) {
+                viService.giaiNganVoiHoanTien(saved.getMaChuyen(), phiNhanh);
+                thongBaoService.guiThongBao(baiDang.getKhachHang().getMaTK(), "HOAN_TIEN_GIAO_TRE",
+                        "Chuyến #" + saved.getMaChuyen() + " giao trễ cam kết Giao nhanh 1h — hệ thống tự động hoàn phí giao nhanh "
+                                + phiNhanh + "đ cho bạn.");
+                thongBaoService.guiThongBao(saved.getBaoGia().getTaiXe().getMaTX(), "PHAT_GIAO_TRE",
+                        "Chuyến #" + saved.getMaChuyen() + " giao trễ hơn 1 giờ — đã khấu trừ phí giao nhanh "
+                                + phiNhanh + "đ trước khi giải ngân.");
+            } else {
+                viService.giaiNganChoTaiXe(saved.getMaChuyen());
+            }
         }
 
         return toDto(saved);
@@ -233,9 +256,19 @@ public class ChuyenService {
         m.put("tenTaiXe", c.getBaoGia().getTaiXe().getTaiKhoan().getHoTen());
         m.put("bienSo", c.getBaoGia().getXe().getBienSo());
         m.put("giaBao", c.getBaoGia().getGiaBao());
+        m.put("giaoNhanh", Boolean.TRUE.equals(bd.getGiaoNhanh()));
         m.put("phiDichVuThem", bd.getPhiDichVuThem());
         m.put("tongTien", c.getBaoGia().getGiaBao()
                 .add(bd.getPhiDichVuThem() != null ? bd.getPhiDichVuThem() : java.math.BigDecimal.ZERO));
+        LocalDateTime hanGiaoNhanh = (Boolean.TRUE.equals(bd.getGiaoNhanh()) && c.getThoiGianBatDau() != null)
+                ? c.getThoiGianBatDau().plusHours(1)
+                : null;
+        boolean giaoTreHan = hanGiaoNhanh != null
+                && !huy.isPresent()
+                && ((c.getTgGiaoThucTe() != null && c.getTgGiaoThucTe().isAfter(hanGiaoNhanh))
+                || (c.getTgGiaoThucTe() == null && c.getTrangThaiChuyen().getThuTu() < 4 && LocalDateTime.now().isAfter(hanGiaoNhanh)));
+        m.put("hanGiaoNhanh", hanGiaoNhanh);
+        m.put("giaoTreHan", giaoTreHan);
         m.put("thuTu", c.getTrangThaiChuyen().getThuTu());
         m.put("trangThai", c.getTrangThaiChuyen().getTenTT());
         m.put("trangThaiEscrow", latestGd.map(GiaoDich::getTrangThai).orElse("Chưa thanh toán"));
