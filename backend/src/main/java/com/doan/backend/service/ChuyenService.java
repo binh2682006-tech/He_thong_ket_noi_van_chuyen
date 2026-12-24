@@ -26,6 +26,7 @@ public class ChuyenService {
     private final ThongBaoService thongBaoService;
     private final ViService viService;
 
+    @Transactional(readOnly = true)
     public List<Map<String, Object>> getChuyenCuaToi(TaiKhoan currentUser) {
         Integer maNhom = currentUser.getNhomNguoiDung().getMaNhom();
         List<Chuyen> list;
@@ -39,6 +40,7 @@ public class ChuyenService {
         return list.stream().map(c -> toDto(c, currentUser.getMaTK())).toList();
     }
 
+    @Transactional(readOnly = true)
     public Map<String, Object> getChuyenDangChayCuaTaiXe(TaiKhoan currentUser) {
         Map<String, Object> res = new LinkedHashMap<>();
         if (!Integer.valueOf(2).equals(currentUser.getNhomNguoiDung().getMaNhom())) {
@@ -62,6 +64,7 @@ public class ChuyenService {
         return res;
     }
 
+    @Transactional(readOnly = true)
     public Map<String, Object> getChiTiet(Integer maChuyen, TaiKhoan currentUser) {
         Chuyen chuyen = chuyenRepo.findById(maChuyen)
                 .orElseThrow(() -> new NoSuchElementException("Không tìm thấy chuyến #" + maChuyen));

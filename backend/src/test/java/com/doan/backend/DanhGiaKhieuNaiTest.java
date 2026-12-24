@@ -159,4 +159,99 @@ class DanhGiaKhieuNaiTest {
             baiDangRepo.deleteById(bd.getMaBD());
         }
     }
+
+    @Test
+    void adminAndRelatedDriverShouldLoadDisputeListBeforeAndAfterProcessing() throws Exception {
+        String khachToken = login("khach@demo.com");
+        String adminToken = login("admin@demo.com");
+        String driverToken = login("taixe@demo.com");
+        TaiKhoan khach = taiKhoanRepo.findBySdtOrEmail("khach@demo.com", "khach@demo.com").orElseThrow();
+        TaiKhoan driverTk = taiKhoanRepo.findBySdtOrEmail("taixe@demo.com", "taixe@demo.com").orElseThrow();
+
+        BaiDang bd = baiDangRepo.save(BaiDang.builder()
+                .khachHang(khach)
+                .loaiHang(loaiHangRepo.findByTenLoaiHang("Đồ nội thất").orElseThrow())
+                .loaiXe(loaiXeRepo.findByTenLoaiXe("Xe tải nhỏ").orElseThrow())
+                .tieuDe("DISPUTE_LIST_TEST").diemLay("Q1").diemGiao("Q7")
+                .khoiLuongKg(new BigDecimal("100")).thoiGianLay(LocalDateTime.now().plusDays(1))
+                .giaMongMuon(new BigDecimal("500000")).giaoNhanh(false).phiDichVuThem(BigDecimal.ZERO)
+                .nguoiNhan("Anh L").sdtNguoiNhan("0999999999").trangThai("Đã chọn tài xế").build());
+
+        BaoGia bg = baoGiaRepo.save(BaoGia.builder()
+                .baiDang(bd).taiXe(taiXeRepo.findById(driverTk.getMaTK()).orElseThrow())
+                .xe(xeRepo.findById("51C-67890").orElseThrow())
+                .giaBao(new BigDecimal("500000"))
+                .tgLayDuKien(LocalDateTime.now().plusDays(1))
+                .tgGiaoDuKien(LocalDateTime.now().plusDays(1).plusHours(2))
+                .hieuLucDen(LocalDateTime.now().plusHours(24))
+                .trangThai("Được chọn").build());
+
+        Chuyen chuyen = chuyenRepo.save(Chuyen.builder()
+                .baoGia(bg).trangThaiChuyen(trangThaiRepo.findByThuTu(4).orElseThrow())
+                .tgGiaoThucTe(LocalDateTime.now().minusHours(2)).khachDaNhan(false).build());
+
+        giaoDichRepo.save(GiaoDich.builder()
+                .chuyen(chuyen).maGDCong("DISP-LIST-GD-" + System.currentTimeMillis())
+                .soTien(new BigDecimal("500000")).phuongThuc("VNPay")
+                .trangThai("Đang giữ trung gian").build());
+
+        Integer maKN = null;
+        try {
+            LoaiKhieuNai loai = loaiKnRepo.findAll().get(0);
+            MvcResult knRes = mockMvc.perform(post("/api/khieu-nai")
+                            .header("Authorization", "Bearer " + khachToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"maChuyen":%d,"maLoaiKN":%d,"noiDung":"Hàng giao thiếu một thùng hàng so với danh sách đóng gói.","deNghi":"Kiểm tra lại"}
+                                    """.formatted(chuyen.getMaChuyen(), loai.getMaLoaiKN())))
+                    .andExpect(status().isOk())
+                    .andReturn();
+            Matcher mKn = Pattern.compile("\"maKN\"\\s*:\\s*(\\d+)").matcher(knRes.getResponse().getContentAsString());
+            assertTrue(mKn.find());
+            maKN = Integer.parseInt(mKn.group(1));
+            final int knId = maKN;
+
+            // Admin xem danh sách khiếu nại khi chưa xử lý (nguoiXL == null)
+            mockMvc.perform(get("/api/khieu-nai")
+                            .header("Authorization", "Bearer " + adminToken))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$[?(@.maKN == " + knId + ")].maKN").isNotEmpty());
+
+            // Tài xế của chuyến xem được khiếu nại gắn trên chuyến mình chạy
+            mockMvc.perform(get("/api/khieu-nai")
+                            .header("Authorization", "Bearer " + driverToken))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$[?(@.maKN == " + knId + ")].maKN").isNotEmpty());
+
+            // Admin xử lý -> nguoiXL khác null
+            mockMvc.perform(patch("/api/admin/khieu-nai/" + maKN + "/xu-ly")
+                            .header("Authorization", "Bearer " + adminToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"ketQua\":\"Chấp nhận\",\"soTienHoan\":0,\"ghiChuXL\":\"Đã kiểm tra\"}"))
+                    .andExpect(status().isOk());
+            assertNotNull(khieuNaiRepo.findById(maKN).orElseThrow().getNguoiXL());
+
+            // Admin vẫn tải được danh sách sau khi đã có nguoiXL (không LazyInitializationException)
+            mockMvc.perform(get("/api/khieu-nai")
+                            .header("Authorization", "Bearer " + adminToken))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$[?(@.maKN == " + knId + ")].maKN").isNotEmpty())
+                    .andExpect(jsonPath("$[?(@.maKN == " + knId + ")].nguoiXL").isNotEmpty());
+
+            // Tài xế vẫn tải được danh sách sau khi khiếu nại đã xử lý
+            mockMvc.perform(get("/api/khieu-nai")
+                            .header("Authorization", "Bearer " + driverToken))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$[?(@.maKN == " + knId + ")].maKN").isNotEmpty());
+        } finally {
+            if (maKN != null) bangChungRepo.deleteByKhieuNai_MaKN(maKN);
+            khieuNaiRepo.deleteByChuyen_MaChuyen(chuyen.getMaChuyen());
+            gdViRepo.deleteByChuyen_MaChuyen(chuyen.getMaChuyen());
+            lichSuRepo.deleteByChuyen_MaChuyen(chuyen.getMaChuyen());
+            giaoDichRepo.deleteByChuyen_MaChuyen(chuyen.getMaChuyen());
+            chuyenRepo.deleteById(chuyen.getMaChuyen());
+            baoGiaRepo.deleteByBaiDang_MaBD(bd.getMaBD());
+            baiDangRepo.deleteById(bd.getMaBD());
+        }
+    }
 }

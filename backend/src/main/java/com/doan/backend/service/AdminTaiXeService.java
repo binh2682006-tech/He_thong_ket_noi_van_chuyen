@@ -64,6 +64,7 @@ public class AdminTaiXeService {
         return missing;
     }
 
+    @Transactional(readOnly = true)
     public List<Map<String, Object>> getDanhSachTaiXe(String trangThai) {
         List<TaiXe> list;
         if (trangThai == null || trangThai.isBlank() || "Chờ duyệt".equals(trangThai)) {
@@ -97,6 +98,7 @@ public class AdminTaiXeService {
         return res;
     }
 
+    @Transactional(readOnly = true)
     public Map<String, Object> getChiTietHoSo(Integer maTX) {
         TaiXe tx = taiXeRepo.findById(maTX)
                 .orElseThrow(() -> new NoSuchElementException("Không tìm thấy hồ sơ tài xế #" + maTX));

@@ -12,6 +12,7 @@ export default function EscrowPaymentPage() {
   const [history, setHistory] = useState([]);
   const [trips, setTrips] = useState([]);
   const [phuongThuc, setPhuongThuc] = useState('VNPay');
+  const [escrowTab, setEscrowTab] = useState('need');
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
 
@@ -54,6 +55,9 @@ export default function EscrowPaymentPage() {
 
   const canPay = (t) =>
     !t.trangThaiEscrow || t.trangThaiEscrow === 'Chưa thanh toán' || t.trangThaiEscrow === 'Thất bại';
+  const needPayTrips = trips.filter(canPay);
+  const paidTrips = trips.filter((t) => !canPay(t));
+  const visibleTrips = escrowTab === 'need' ? needPayTrips : paidTrips;
   const DA_THANH_TOAN = ['Đang giữ trung gian', 'Đã giải ngân', 'Đã hoàn tiền'];
   const summaryDaThanhToan = DA_THANH_TOAN.includes(summary?.giaoDichMoiNhat?.trangThai);
 
@@ -112,10 +116,39 @@ export default function EscrowPaymentPage() {
       )}
 
       <div className="bg-white p-5 rounded-xl border border-slate-200 space-y-3">
-        <h2 className="font-semibold text-lg">Chuyến cần thanh toán ({trips.length})</h2>
-        {trips.length === 0 && <p className="text-sm text-slate-500">Không có chuyến nào cần thanh toán.</p>}
+        <div className="flex flex-wrap gap-2 border-b border-slate-200">
+          <button
+            type="button"
+            onClick={() => setEscrowTab('need')}
+            className={`px-3 py-2 text-sm font-semibold -mb-px border-b-2 ${
+              escrowTab === 'need'
+                ? 'border-brand text-brand-dark'
+                : 'border-transparent text-slate-500 hover:text-slate-700'
+            }`}
+          >
+            Chuyến cần thanh toán ({needPayTrips.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setEscrowTab('paid')}
+            className={`px-3 py-2 text-sm font-semibold -mb-px border-b-2 ${
+              escrowTab === 'paid'
+                ? 'border-brand text-brand-dark'
+                : 'border-transparent text-slate-500 hover:text-slate-700'
+            }`}
+          >
+            Chuyến đã thanh toán ({paidTrips.length})
+          </button>
+        </div>
+        {visibleTrips.length === 0 && (
+          <p className="text-sm text-slate-500">
+            {escrowTab === 'need'
+              ? 'Hiện chưa có chuyến nào cần thanh toán.'
+              : 'Chưa có chuyến nào đã thanh toán.'}
+          </p>
+        )}
         <div className="divide-y">
-          {trips.map((t) => (
+          {visibleTrips.map((t) => (
             <div key={t.maChuyen} className="py-3 flex flex-wrap items-center justify-between gap-3">
               <div className="space-y-1">
                 <div className="font-semibold text-sm text-slate-900">Chuyến #{t.maChuyen} — {t.tieuDe}</div>

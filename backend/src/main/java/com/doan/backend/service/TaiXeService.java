@@ -41,6 +41,7 @@ public class TaiXeService {
             "C", 4
     );
 
+    @Transactional(readOnly = true)
     public Map<String, Object> getHoSo(Integer maTX) {
         Optional<TaiXe> opt = taiXeRepo.findById(maTX);
         if (opt.isEmpty()) {
@@ -111,6 +112,7 @@ public class TaiXeService {
         return toTaiXeDto(saved);
     }
 
+    @Transactional(readOnly = true)
     public List<Map<String, Object>> getDanhSachXe(Integer maTX) {
         List<Xe> list = xeRepo.findByTaiXe_MaTX(maTX);
         List<Map<String, Object>> res = new ArrayList<>();
@@ -229,6 +231,7 @@ public class TaiXeService {
         xeRepo.delete(xe);
     }
 
+    @Transactional(readOnly = true)
     public List<Map<String, Object>> getDanhSachGiayTo(Integer maTX) {
         List<GiayTo> list = giayToRepo.findByTaiXe_MaTX(maTX);
         List<Map<String, Object>> res = new ArrayList<>();

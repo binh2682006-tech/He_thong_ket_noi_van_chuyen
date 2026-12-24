@@ -507,7 +507,7 @@ export default function DriverFeedPage() {
         ))}
         {!err && items.length === 0 && (
           <div className="col-span-full text-center py-10 text-slate-400 bg-white rounded-2xl border">
-            Hiện chưa có đơn hàng phù hợp với tải trọng xe của bạn.
+            Hiện chưa có đơn hàng phù hợp với loại xe, tải trọng và các xe đủ giấy tờ đã duyệt của bạn.
           </div>
         )}
       </div>

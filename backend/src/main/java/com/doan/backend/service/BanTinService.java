@@ -13,6 +13,7 @@ import com.doan.backend.repository.TaiXeRepository;
 import com.doan.backend.repository.XeRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.util.*;
@@ -27,6 +28,7 @@ public class BanTinService {
     private final TaiXeService taiXeService;
     private final BaoGiaRepository baoGiaRepo;
 
+    @Transactional(readOnly = true)
     public List<Map<String, Object>> getBanTinPhuHop(TaiKhoan currentUser, BanTinFilterRequest filter) {
         if (!Integer.valueOf(2).equals(currentUser.getNhomNguoiDung().getMaNhom())) {
             throw new ForbiddenException("Chỉ Tài xế mới được xem Bản tin đơn hàng!");

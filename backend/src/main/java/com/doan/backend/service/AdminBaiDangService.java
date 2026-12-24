@@ -23,6 +23,7 @@ public class AdminBaiDangService {
     private final ThongBaoService thongBaoService;
     private final BaoGiaRepository baoGiaRepo;
 
+    @Transactional(readOnly = true)
     public List<Map<String, Object>> getDanhSachBaiDang(String trangThai) {
         List<BaiDang> list = (trangThai == null || trangThai.isBlank())
                 ? baiDangRepo.findAll()

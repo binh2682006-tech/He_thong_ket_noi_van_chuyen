@@ -6,7 +6,33 @@ import { formatVND } from '../../utils/pricing';
 import { formatDateTime } from '../../utils/format';
 import ConfirmModal from '../../components/UI/ConfirmModal';
 
-const STATUS_FILTERS = ['Tất cả', 'Chờ duyệt', 'Đã duyệt', 'Đã chọn tài xế', 'Hoàn thành', 'Đã hủy'];
+const POST_TABS = [
+  {
+    id: 'waiting',
+    label: 'Đang đợi',
+    statuses: ['Đã duyệt', 'Chờ duyệt', 'Đã chọn tài xế'],
+    empty: 'Hiện chưa có đơn hàng nào đang đợi.',
+  },
+  {
+    id: 'completed',
+    label: 'Đã hoàn thành',
+    statuses: ['Hoàn thành'],
+    empty: 'Chưa có đơn hàng nào hoàn thành.',
+  },
+  {
+    id: 'cancelled',
+    label: 'Đã hủy',
+    statuses: ['Đã hủy', 'Từ chối'],
+    empty: 'Chưa có đơn hàng nào bị hủy.',
+  },
+];
+
+const WAITING_SUB_FILTERS = [
+  { id: 'all', label: 'Tất cả đang đợi' },
+  { id: 'noQuote', label: 'Đang chờ báo giá' },
+  { id: 'hasQuote', label: 'Đã có báo giá chờ chốt' },
+  { id: 'chosen', label: 'Đã chọn tài xế' },
+];
 
 const POST_STATUS_STYLE = {
   'Chờ duyệt': 'bg-amber-100 text-amber-800',
@@ -14,6 +40,7 @@ const POST_STATUS_STYLE = {
   'Đã chọn tài xế': 'bg-sky-100 text-sky-800',
   'Hoàn thành': 'bg-slate-200 text-slate-700',
   'Đã hủy': 'bg-red-100 text-red-700',
+  'Từ chối': 'bg-red-100 text-red-700',
 };
 
 const QUOTE_STATUS_STYLE = {
@@ -49,7 +76,8 @@ export default function CustomerMyPostsPage() {
   const navigate = useNavigate();
   const [posts, setPosts] = useState([]);
   const [quotesByPost, setQuotesByPost] = useState({});
-  const [statusFilter, setStatusFilter] = useState('Tất cả');
+  const [activeTab, setActiveTab] = useState('waiting');
+  const [waitingFilter, setWaitingFilter] = useState('all');
   const [keyword, setKeyword] = useState('');
   const [openId, setOpenId] = useState(null);
   const [quoteSortByPost, setQuoteSortByPost] = useState({});
@@ -159,11 +187,29 @@ export default function CustomerMyPostsPage() {
   };
 
   const kw = keyword.trim().toLowerCase();
-  const filteredPosts = posts.filter((p) => {
-    if (statusFilter !== 'Tất cả' && p.trangThai !== statusFilter) return false;
-    if (!kw) return true;
-    return `${p.tieuDe} ${p.diemLay} ${p.diemGiao}`.toLowerCase().includes(kw);
-  });
+  const matchKeyword = (p) =>
+    !kw || `${p.tieuDe} ${p.diemLay} ${p.diemGiao}`.toLowerCase().includes(kw);
+  const tabOf = (status) => POST_TABS.find((t) => t.statuses.includes(status))?.id;
+  const tabCount = (tabId) => posts.filter((p) => tabOf(p.trangThai) === tabId).length;
+  const currentTab = POST_TABS.find((t) => t.id === activeTab) || POST_TABS[0];
+  const waitingPosts = posts.filter((p) => tabOf(p.trangThai) === 'waiting' && matchKeyword(p));
+  const matchWaitingSub = (p) => {
+    if (waitingFilter === 'noQuote') return p.trangThai === 'Đã duyệt' && Number(p.soBaoGia || 0) === 0;
+    if (waitingFilter === 'hasQuote') return p.trangThai === 'Đã duyệt' && Number(p.soBaoGia || 0) > 0;
+    if (waitingFilter === 'chosen') return p.trangThai === 'Đã chọn tài xế';
+    return true;
+  };
+  const filteredPosts =
+    activeTab === 'waiting'
+      ? waitingPosts.filter(matchWaitingSub)
+      : posts.filter((p) => tabOf(p.trangThai) === activeTab && matchKeyword(p));
+  const waitingSubCount = (subId) => {
+    const id = subId;
+    if (id === 'noQuote') return waitingPosts.filter((p) => p.trangThai === 'Đã duyệt' && Number(p.soBaoGia || 0) === 0).length;
+    if (id === 'hasQuote') return waitingPosts.filter((p) => p.trangThai === 'Đã duyệt' && Number(p.soBaoGia || 0) > 0).length;
+    if (id === 'chosen') return waitingPosts.filter((p) => p.trangThai === 'Đã chọn tài xế').length;
+    return waitingPosts.length;
+  };
 
   return (
     <div className="space-y-5">
@@ -180,6 +226,23 @@ export default function CustomerMyPostsPage() {
       {msg && <div className="p-3 bg-green-50 text-green-700 rounded-xl text-sm">{msg}</div>}
       {err && <div className="p-3 bg-red-50 text-red-700 rounded-xl text-sm">{err}</div>}
 
+      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200">
+        {POST_TABS.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            onClick={() => setActiveTab(t.id)}
+            className={`px-4 py-2 text-sm font-semibold -mb-px border-b-2 ${
+              activeTab === t.id
+                ? 'border-brand text-brand-dark'
+                : 'border-transparent text-slate-500 hover:text-slate-700'
+            }`}
+          >
+            {t.label} ({tabCount(t.id)})
+          </button>
+        ))}
+      </div>
+
       <div className="flex flex-wrap gap-2 items-center">
         <input
           aria-label="Tìm đơn đăng theo tiêu đề hoặc địa chỉ"
@@ -188,25 +251,26 @@ export default function CustomerMyPostsPage() {
           onChange={(e) => setKeyword(e.target.value)}
           className="border rounded-lg px-3 py-2 text-sm w-full sm:w-72"
         />
-        {STATUS_FILTERS.map((s) => (
-          <button
-            key={s}
-            type="button"
-            onClick={() => setStatusFilter(s)}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold border ${
-              statusFilter === s ? 'bg-brand text-white border-brand' : 'bg-white text-slate-600 border-slate-200'
-            }`}
-          >
-            {s} ({s === 'Tất cả' ? posts.length : posts.filter((p) => p.trangThai === s).length})
-          </button>
-        ))}
+        {activeTab === 'waiting' &&
+          WAITING_SUB_FILTERS.map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              onClick={() => setWaitingFilter(f.id)}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold border ${
+                waitingFilter === f.id ? 'bg-brand text-white border-brand' : 'bg-white text-slate-600 border-slate-200'
+              }`}
+            >
+              {f.label} ({waitingSubCount(f.id)})
+            </button>
+          ))}
       </div>
 
       {loading && <div className="p-6 text-sm text-slate-500">Đang tải...</div>}
 
       {!loading && filteredPosts.length === 0 && (
         <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center text-sm text-slate-500">
-          Không có đơn hàng nào phù hợp.
+          {kw ? 'Không có đơn hàng nào phù hợp.' : currentTab.empty}
         </div>
       )}
 
@@ -383,9 +447,12 @@ export default function CustomerMyPostsPage() {
               </div>
             )}
 
-            {p.trangThai === 'Đã hủy' && p.lyDoTuChoi && (
+            {(p.trangThai === 'Đã hủy' || p.trangThai === 'Từ chối') && (
               <div className="mx-4 mb-3 p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 flex flex-wrap items-center justify-between gap-2">
-                <span><b>Lý do hủy:</b> {p.lyDoTuChoi}</span>
+                <span>
+                  <b>{p.trangThai === 'Từ chối' ? 'Lý do từ chối:' : 'Lý do hủy:'}</b>{' '}
+                  {p.lyDoTuChoi || (p.trangThai === 'Từ chối' ? 'Bài đăng bị từ chối duyệt.' : 'Khách hàng tự hủy đơn.')}
+                </span>
                 <button
                   type="button"
                   onClick={() => navigate('/customer/posts', { state: { draft: p } })}

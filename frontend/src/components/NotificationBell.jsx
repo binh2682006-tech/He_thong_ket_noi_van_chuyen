@@ -20,6 +20,17 @@ const ROUTES = {
   KHIEU_NAI_MOI: '/disputes',
   XU_LY_KHIEU_NAI: '/disputes',
   KET_QUA_KHIEU_NAI: '/disputes',
+  DUYET_GIAY_TO: '/driver/profile',
+  TU_CHOI_GIAY_TO: '/driver/profile',
+  GOI_Y_TANG_GIA: '/customer/my-posts',
+  TU_HUY_BAI_DANG: '/customer/my-posts',
+  TU_CHOI_BAI_DANG: '/customer/my-posts',
+  GO_BAI_VI_PHAM: '/customer/my-posts',
+  TANG_GIA_BAI_DANG: '/driver/feed',
+  DE_XUAT_DIEU_CHINH_GIA: '/chat',
+  CHAP_NHAN_DIEU_CHINH_GIA: '/chat',
+  TU_CHOI_DIEU_CHINH_GIA: '/chat',
+  BAO_GIA_HET_HAN: '/quotes',
 };
 
 export default function NotificationBell() {

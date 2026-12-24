@@ -94,6 +94,7 @@ public class BaiDangService {
         return toBaiDangDto(saved);
     }
 
+    @Transactional(readOnly = true)
     public List<Map<String, Object>> getBaiDangCuaToi(Integer maKH) {
         List<BaiDang> list = baiDangRepo.findByKhachHang_MaTKOrderByNgayDangDesc(maKH);
         List<Map<String, Object>> res = new ArrayList<>();
@@ -103,6 +104,7 @@ public class BaiDangService {
         return res;
     }
 
+    @Transactional(readOnly = true)
     public Map<String, Object> getChiTiet(Integer maBD) {
         BaiDang bd = baiDangRepo.findById(maBD)
                 .orElseThrow(() -> new NoSuchElementException("Không tìm thấy bài đăng #" + maBD));

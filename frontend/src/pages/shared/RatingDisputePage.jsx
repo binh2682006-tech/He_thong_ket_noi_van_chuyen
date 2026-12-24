@@ -14,6 +14,32 @@ function disputeBadge(ketQua) {
   return 'bg-amber-100 text-amber-800';
 }
 
+function ChuyenTomTat({ t, canhBao24h }) {
+  if (!t) return null;
+  return (
+    <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs space-y-1">
+      <div className="font-semibold text-slate-800">
+        {t.tieuDe} — Chuyến #{t.maChuyen}
+      </div>
+      <div className="text-slate-600">
+        Tuyến: {t.diemLay} → {t.diemGiao}
+      </div>
+      <div className="text-slate-600">
+        Cước: <b className="text-brand-dark">{Number(t.tongTien || 0).toLocaleString()} đ</b> • Trạng thái:{' '}
+        <b>Bước {t.thuTu}/5 ({t.trangThai})</b>
+      </div>
+      {t.giaoTreHan && (
+        <div className="text-red-700 font-semibold">Cảnh báo: chuyến giao trễ cam kết Giao nhanh 1h.</div>
+      )}
+      {canhBao24h && (
+        <div className="text-red-700 font-semibold">Đã quá 24 giờ kể từ lúc giao — đã hết hạn gửi khiếu nại (TS04).</div>
+      )}
+    </div>
+  );
+}
+
+const QUA_HAN_KHIEU_NAI_MS = 24 * 60 * 60 * 1000;
+
 export default function RatingDisputePage() {
   const { user } = useAuth();
   const isAdmin = user?.maNhom === 3;
@@ -38,8 +64,10 @@ export default function RatingDisputePage() {
 
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
+  const [loadError, setLoadError] = useState('');
 
   const loadAll = async () => {
+    setLoadError('');
     const [tsRes, dsRes, chuyenRes, ratingRes] = await Promise.allSettled([
       danhGiaKhieuNaiApi.getDisputeTypes(),
       danhGiaKhieuNaiApi.listDisputes(),
@@ -55,6 +83,21 @@ export default function RatingDisputePage() {
     const tripList = chuyenRes.status === 'fulfilled' ? chuyenRes.value || [] : [];
     const ratingData = ratingRes.status === 'fulfilled' ? ratingRes.value : null;
     const maTuUrl = params.get('maChuyen') ? Number(params.get('maChuyen')) : null;
+
+    const loiTai = [];
+    if (dsRes.status === 'rejected') loiTai.push('danh sách khiếu nại');
+    if (ratingRes.status === 'rejected') {
+      loiTai.push(isAdmin ? 'toàn bộ đánh giá hệ thống' : 'lịch sử đánh giá');
+    }
+    if (loiTai.length > 0) {
+      const chiTiet = [dsRes, ratingRes]
+        .filter((r) => r.status === 'rejected')
+        .map((r) => r.reason?.response?.data?.message || r.reason?.message)
+        .filter(Boolean)[0];
+      setLoadError(
+        `Không tải được ${loiTai.join(' và ')} từ máy chủ.` + (chiTiet ? ` Chi tiết: ${chiTiet}` : '')
+      );
+    }
 
     setTypes(ts || []);
     setDisputes(ds || []);
@@ -85,16 +128,21 @@ export default function RatingDisputePage() {
 
   useEffect(() => {
     loadAll().catch(() => {});
-  }, []);
+  }, [user?.maTK, isAdmin]);
 
   const nhanVat = (t) => (user?.maNhom === 1 ? t.tenTaiXe : t.tenKH);
   const nhanChuyen = (t, coDanhGia) =>
-    `#${t.maChuyen} — ${t.tieuDe} (${t.diemLay} → ${t.diemGiao}) • ${nhanVat(t) || 'chưa rõ'}` +
+    `${t.tieuDe} — Chuyến #${t.maChuyen} (${nhanVat(t) || 'chưa rõ'})` +
     (coDanhGia ? ` [${t.daDanhGia ? 'Đã đánh giá' : 'Chưa đánh giá'}]` : '');
 
   const chuyenDaDanhGia = trips.filter((t) => t.thuTu === 5 && !t.daHuy);
   const chuyenKhieuNai = trips.filter((t) => (t.thuTu === 4 || t.thuTu === 5) && !t.daHuy);
-  const daDanhGiaChon = chuyenDaDanhGia.find((t) => String(t.maChuyen) === String(rateForm.maChuyen))?.daDanhGia;
+  const chuyenDanhGiaChon = chuyenDaDanhGia.find((t) => String(t.maChuyen) === String(rateForm.maChuyen));
+  const chuyenKhieuNaiChon = chuyenKhieuNai.find((t) => String(t.maChuyen) === String(knForm.maChuyen));
+  const daDanhGiaChon = chuyenDanhGiaChon?.daDanhGia;
+  const quaHan24hChon =
+    chuyenKhieuNaiChon?.tgGiaoThucTe &&
+    Date.now() > new Date(chuyenKhieuNaiChon.tgGiaoThucTe).getTime() + QUA_HAN_KHIEU_NAI_MS;
 
   const handleRate = async (e) => {
     e.preventDefault();
@@ -198,6 +246,8 @@ export default function RatingDisputePage() {
   };
 
   const kw = search.trim().toLowerCase();
+  const pendingCount = disputes.filter((d) => !d.ketQua).length;
+  const doneCount = disputes.length - pendingCount;
   const filteredDisputes = disputes.filter((d) => {
     if (disputeFilter === 'PENDING' && d.ketQua) return false;
     if (disputeFilter === 'DONE' && !d.ketQua) return false;
@@ -237,6 +287,12 @@ export default function RatingDisputePage() {
       </div>
       {msg && <div className="p-3 bg-green-50 text-green-700 rounded-lg border border-green-200 text-sm">{msg}</div>}
       {err && <div className="p-3 bg-red-50 text-red-700 rounded-lg border border-red-200 text-sm">{err}</div>}
+      {loadError && (
+        <div className="p-3 bg-red-50 text-red-700 rounded-lg border border-red-200 text-sm">
+          {loadError}{' '}
+          <button onClick={() => loadAll()} className="underline font-semibold">Tải lại</button>
+        </div>
+      )}
 
       {!isAdmin && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
@@ -262,6 +318,7 @@ export default function RatingDisputePage() {
             {chuyenDaDanhGia.length === 0 && (
               <p className="text-xs text-slate-500">Bạn chưa có chuyến nào hoàn thành để đánh giá.</p>
             )}
+            <ChuyenTomTat t={chuyenDanhGiaChon} />
             <select value={rateForm.soSao} onChange={(e) => setRateForm({ ...rateForm, soSao: e.target.value })} className="w-full border rounded-lg px-3 py-2 text-sm">
               {[5, 4, 3, 2, 1].map((s) => <option key={s} value={s}>{s} sao</option>)}
             </select>
@@ -287,6 +344,7 @@ export default function RatingDisputePage() {
               ))}
             </select>
             <p className="text-xs text-slate-500">Có thể khiếu nại trong 24 giờ kể từ lúc tài xế báo đã giao (TS04).</p>
+            <ChuyenTomTat t={chuyenKhieuNaiChon} canhBao24h={Boolean(quaHan24hChon)} />
             <select value={knForm.maLoaiKN} onChange={(e) => setKnForm({ ...knForm, maLoaiKN: e.target.value })} className="w-full border rounded-lg px-3 py-2 text-sm">
               {types.map((t) => <option key={t.maLoaiKN} value={t.maLoaiKN}>{t.tenLoaiKN}</option>)}
             </select>
@@ -338,9 +396,9 @@ export default function RatingDisputePage() {
               className="border rounded-lg px-3 py-1.5 text-xs w-60"
             />
             {[
-              { id: 'ALL', label: 'Tất cả' },
-              { id: 'PENDING', label: 'Chờ xử lý' },
-              { id: 'DONE', label: 'Đã xử lý' },
+              { id: 'ALL', label: `Tất cả (${disputes.length})` },
+              { id: 'PENDING', label: `Chờ xử lý (${pendingCount})` },
+              { id: 'DONE', label: `Đã xử lý (${doneCount})` },
             ].map((f) => (
               <button
                 key={f.id}
@@ -354,6 +412,17 @@ export default function RatingDisputePage() {
             ))}
           </div>
         </div>
+
+        {isAdmin && pendingCount > 0 && (
+          <div className="px-3 py-2 rounded-lg bg-amber-50 border border-amber-200 text-xs font-semibold text-amber-800">
+            Có {pendingCount} khiếu nại đang chờ Admin xử lý.{' '}
+            {disputeFilter !== 'PENDING' && (
+              <button onClick={() => setDisputeFilter('PENDING')} className="underline">
+                Xem ngay
+              </button>
+            )}
+          </div>
+        )}
 
         <div className="overflow-x-auto">
           <table className="w-full min-w-[760px] text-sm">

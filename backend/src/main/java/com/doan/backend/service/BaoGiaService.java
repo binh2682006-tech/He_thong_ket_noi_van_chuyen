@@ -151,6 +151,7 @@ public class BaoGiaService {
         return toBaoGiaDto(baoGiaRepo.save(bg));
     }
 
+    @Transactional(readOnly = true)
     public List<Map<String, Object>> getBaoGiaCuaToi(TaiKhoan currentUser) {
         TaiXe tx = taiXeRepo.findById(currentUser.getMaTK())
                 .orElseThrow(() -> new ForbiddenException("Bạn chưa khai báo hồ sơ tài xế!"));
@@ -179,6 +180,7 @@ public class BaoGiaService {
         return res;
     }
 
+    @Transactional(readOnly = true)
     public List<Map<String, Object>> getBaoGiaTheoBaiDang(Integer maBD) {
         List<BaoGia> list = baoGiaRepo.findByBaiDang_MaBDOrderByGiaBaoAsc(maBD);
         List<Map<String, Object>> res = new ArrayList<>();

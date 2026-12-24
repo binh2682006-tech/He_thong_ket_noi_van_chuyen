@@ -38,6 +38,7 @@ public class AdminSystemService {
     private final GiaoDichRepository giaoDichRepo;
     private final NhatKyService nhatKyService;
 
+    @Transactional(readOnly = true)
     public List<Map<String, Object>> getDanhSachTaiKhoan() {
         return taiKhoanRepo.findAll().stream().map(tk -> {
             Map<String, Object> m = new LinkedHashMap<>();
@@ -90,6 +91,7 @@ public class AdminSystemService {
                 "lyDoKhoa", tk.getLyDoKhoa() != null ? tk.getLyDoKhoa() : "");
     }
 
+    @Transactional(readOnly = true)
     public List<Map<String, Object>> traCuuNhatKy(String hanhDong) {
         List<NhatKy> list = (hanhDong == null || hanhDong.isBlank())
                 ? nhatKyRepo.findTop100ByOrderByThoiGianDesc()
@@ -107,6 +109,7 @@ public class AdminSystemService {
         }).toList();
     }
 
+    @Transactional(readOnly = true)
     public List<ThamSo> getAllThamSo() {
         return thamSoRepo.findAll();
     }
@@ -198,6 +201,7 @@ public class AdminSystemService {
                 .build();
     }
 
+    @Transactional(readOnly = true)
     public List<DoiSoatRowDto> doiSoatGiaoDich() {
         return giaoDichRepo.findAll().stream().map(gd -> DoiSoatRowDto.builder()
                 .maGD(gd.getMaGD())
@@ -273,6 +277,7 @@ public class AdminSystemService {
         }
     }
 
+    @Transactional(readOnly = true)
     public Map<String, Object> thongKeChuyenBiPhat() {
         List<Map<String, Object>> rows = new ArrayList<>();
         BigDecimal tongPhiHuy = BigDecimal.ZERO;

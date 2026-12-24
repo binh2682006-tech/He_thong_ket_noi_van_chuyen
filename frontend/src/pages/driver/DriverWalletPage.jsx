@@ -45,8 +45,8 @@ export default function DriverWalletPage() {
       errors.tenChuTK = 'Tên chủ tài khoản chỉ gồm chữ cái và khoảng trắng, dài 2–100 ký tự';
     }
     const soTien = Number(form.soTien);
-    if (!Number.isFinite(soTien) || soTien < 50000) {
-      errors.soTien = 'Số tiền rút tối thiểu 50.000 đ';
+    if (!Number.isFinite(soTien) || soTien < 100000) {
+      errors.soTien = 'Số tiền rút tối thiểu 100.000 đ';
     } else if (soTien > Number(wallet.soDu || 0)) {
       errors.soTien = 'Số tiền rút không được vượt quá số dư khả dụng';
     }
@@ -141,10 +141,10 @@ export default function DriverWalletPage() {
               id="rut-soTien"
               required
               type="number"
-              min={50000}
+              min={100000}
               max={Number(wallet.soDu || 0)}
               step="1000"
-              placeholder="Tối thiểu 50.000"
+              placeholder="Tối thiểu 100.000"
               value={form.soTien}
               onChange={(e) => setForm({ ...form, soTien: e.target.value })}
               className={`w-full border rounded-lg px-3 py-2 text-sm ${fieldErrors.soTien ? 'border-red-400 bg-red-50' : ''}`}

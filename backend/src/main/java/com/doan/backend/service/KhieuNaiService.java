@@ -83,13 +83,15 @@ public class KhieuNaiService {
         return toDto(saved);
     }
 
+    @Transactional(readOnly = true)
     public List<Map<String, Object>> getDanhSachKhieuNai(TaiKhoan currentUser) {
         List<KhieuNai> list = Integer.valueOf(3).equals(currentUser.getNhomNguoiDung().getMaNhom())
                 ? khieuNaiRepo.findAllByOrderByThoiGianGuiDesc()
-                : khieuNaiRepo.findByNguoiGui_MaTKOrderByThoiGianGuiDesc(currentUser.getMaTK());
+                : khieuNaiRepo.findRelatedByUser(currentUser.getMaTK());
         return list.stream().map(this::toDto).toList();
     }
 
+    @Transactional(readOnly = true)
     public Map<String, Object> getChiTiet(Integer maKN) {
         KhieuNai kn = khieuNaiRepo.findById(maKN)
                 .orElseThrow(() -> new NoSuchElementException("Không tìm thấy khiếu nại #" + maKN));
